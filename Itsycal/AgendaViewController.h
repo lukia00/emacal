@@ -15,9 +15,8 @@
 
 @property (nonatomic, weak) NSCalendar *nsCal;
 @property (nonatomic) MoTableView *tv;
-// Rows: NSDate (a day's heading), EventInfo (an event, a reminder or
-// an empty day), and an AgendaOverdueHeading for the Overdue section
-// at the top.
+// Rows: NSDate (a day's heading) and EventInfo (an event or an
+// empty day).
 @property (nonatomic) NSArray *events;
 @property (nonatomic, weak) id<AgendaDelegate> delegate;
 @property (nonatomic) BOOL showLocation;
@@ -25,8 +24,7 @@
 // Reload and scroll to the top.
 - (void)reloadData;
 // Reload without scrolling, for when only the data changed, so the
-// user doesn't lose their place (e.g. checking off reminders in a
-// long list).
+// user doesn't lose their place.
 - (void)reloadDataKeepingScrollPosition;
 - (void)scrollToTop;
 - (void)dimEventsIfNecessary;
@@ -34,23 +32,13 @@
 
 @end
 
-// The heading of the Overdue section: a disclosure chevron, "Overdue"
-// and the number of overdue reminders. Clicking it shows or hides
-// them (the rows after it).
-@interface AgendaOverdueHeading : NSObject
-@property (nonatomic) BOOL expanded;
-@property (nonatomic) NSInteger count;
-@end
-
-@class EKEvent, EKReminder;
+@class EKEvent;
 
 @protocol AgendaDelegate <NSObject>
 
 @optional
 - (void)agendaHoveredOverRow:(NSInteger)row;
 - (void)agendaWantsToDeleteEvent:(EKEvent *)event;
-- (void)agendaWantsToSetReminder:(EKReminder *)reminder completed:(BOOL)completed;
-- (void)agendaWantsToToggleOverdueSection;
 - (void)agendaShowCalendarAppAtDate:(NSDate *)date;
 - (CGFloat)agendaMaxPossibleHeight;
 

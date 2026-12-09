@@ -89,11 +89,6 @@ Themer *Theme = nil;
     return [self highlightedDOWBackgroundColor];
 }
 
-- (NSColor *)agendaOverdueTextColor {
-    // Reminders shows overdue due dates in system red.
-    return NSColor.systemRedColor;
-}
-
 - (NSColor *)buttonTintColor {
     return LightDarkColor([NSColor colorWithWhite:0.45 alpha:1], [NSColor colorWithWhite:0.55 alpha:1]);
 }
@@ -154,7 +149,7 @@ Themer *Theme = nil;
 }
 
 - (NSColor *)todayCellColor {
-    return NSColor.systemBlueColor;
+    return RetroAccent();
 }
 
 - (NSColor *)tooltipBackgroundColor {
@@ -166,3 +161,55 @@ Themer *Theme = nil;
 }
 
 @end
+
+NSFont *RetroFont(CGFloat size, BOOL bold)
+{
+    NSFont *font = [NSFont fontWithName:@"Geneva" size:size] ?: [NSFont systemFontOfSize:size];
+    return bold ? [NSFontManager.sharedFontManager convertFont:font toHaveTrait:NSBoldFontMask] : font;
+}
+
+NSColor *RetroAccent(void)
+{
+    static NSColor *color;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        color = [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
+            BOOL dark = [appearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] == NSAppearanceNameDarkAqua;
+            return dark ? [NSColor colorWithSRGBRed:0xB7/255.0 green:0x9B/255.0 blue:0xE0/255.0 alpha:1]
+                        : [NSColor colorWithSRGBRed:0x7E/255.0 green:0x55/255.0 blue:0xB3/255.0 alpha:1];
+        }];
+    });
+    return color;
+}
+
+void RetroDrawBox(NSRect rect, NSColor *fill, BOOL flipped)
+{
+    rect = NSIntegralRect(rect);
+    CGFloat w = NSWidth(rect), h = NSHeight(rect), x = NSMinX(rect), y = NSMinY(rect);
+    NSRect box = flipped ? NSMakeRect(x, y, w - 1, h - 1) : NSMakeRect(x, y + 1, w - 1, h - 1);
+    [RetroAccent() set];
+    NSRectFill(flipped ? NSMakeRect(x + 1, y + h - 1, w - 1, 1) : NSMakeRect(x + 1, y, w - 1, 1));
+    NSRectFill(flipped ? NSMakeRect(x + w - 1, y + 1, 1, h - 1) : NSMakeRect(x + w - 1, y, 1, h - 1));
+    if (fill) { [fill set]; NSRectFill(box); }
+    [NSColor.labelColor set];
+    NSFrameRectWithWidth(box, 1);
+}
+
+NSColor *ColorFromHex(NSString *hex)
+{
+    hex = [hex stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    if ([hex hasPrefix:@"#"]) hex = [hex substringFromIndex:1];
+    if (hex.length != 6) return nil;
+    if ([hex rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdefABCDEF"].invertedSet].location != NSNotFound) return nil;
+    unsigned int rgb = 0;
+    [[NSScanner scannerWithString:hex] scanHexInt:&rgb];
+    return [NSColor colorWithSRGBRed:((rgb >> 16) & 0xFF) / 255.0 green:((rgb >> 8) & 0xFF) / 255.0 blue:(rgb & 0xFF) / 255.0 alpha:1];
+}
+
+NSString *HexFromColor(NSColor *color)
+{
+    NSColor *c = [color colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+    if (!c) return @"#FFFFFF";
+    return [NSString stringWithFormat:@"#%02X%02X%02X",
+            (int)lround(c.redComponent * 255), (int)lround(c.greenComponent * 255), (int)lround(c.blueComponent * 255)];
+}

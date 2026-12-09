@@ -77,7 +77,7 @@
     // Closing can deallocate us, so get what we need first.
     MoCalendar *moCal = _moCal;
     MoDate date = MakeDateWithNSDate(_picker.dateValue, _nsCal);
-    NSPopover *popover = self.enclosingPopover;
+    MoPopover *popover = self.enclosingPopover;
     popover.animates = NO;
     [popover close];
     moCal.selectedDate = date;

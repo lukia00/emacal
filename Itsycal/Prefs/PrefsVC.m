@@ -4,186 +4,684 @@
 //
 
 #import "PrefsVC.h"
-#import "PrefsAboutVC.h"
+#import "Itsycal.h"
+#import "Themer.h"
+#import "EventCenter.h"
+#import "MoLoginItem.h"
+#import "MoCalendar.h"
 
-@implementation PrefsVC
+static const CGFloat kWidth = 360, kMargin = 20, kLabelWidth = 84;
+
+static NSImage *PixelCheckImage(BOOL on)
 {
-    NSToolbar *_toolbar;
-    NSMutableArray<NSString *> *_toolbarIdentifiers;
-    NSInteger _selectedItemTag;
-    CGFloat _contentWidth; // Same for every tab; only the height changes.
+    return [NSImage imageWithSize:NSMakeSize(19, 14) flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        [NSColor.labelColor set];
+        NSFrameRectWithWidth(NSMakeRect(1, 1, 12, 12), 1);
+        if (on) {
+            [RetroAccent() set];
+            NSRectFill(NSMakeRect(4, 4, 6, 6));
+        }
+        return YES;
+    }];
 }
 
+static NSButton *PixelCheckbox(NSString *title, id target, SEL action)
+{
+    NSButton *b = [NSButton checkboxWithTitle:title target:target action:action];
+    b.image = PixelCheckImage(NO);
+    b.alternateImage = PixelCheckImage(YES);
+    b.font = RetroFont(12.5, NO);
+    return b;
+}
+
+static void BindToDefault(NSView *view, NSString *binding, NSString *key, NSDictionary *extra)
+{
+    NSMutableDictionary *options = [@{NSContinuouslyUpdatesValueBindingOption: @YES} mutableCopy];
+    [options addEntriesFromDictionary:extra ?: @{}];
+    [view bind:binding toObject:NSUserDefaultsController.sharedUserDefaultsController withKeyPath:[@"values." stringByAppendingString:key] options:options];
+}
+
+#pragma mark - Pixel toggle
+
+// A square on/off box with a 1pt outline and a 1pt drop shadow.
+@interface PixelToggle : NSButton
+@property (nonatomic) CGFloat boxWidth;
+@end
+
+@implementation PixelToggle
+
++ (instancetype)toggleWithTitle:(NSString *)title width:(CGFloat)width target:(id)target action:(SEL)action
+{
+    PixelToggle *t = [self new];
+    [t setButtonType:NSButtonTypePushOnPushOff];
+    t.bordered = NO;
+    t.title = title;
+    t.boxWidth = width;
+    t.target = target;
+    t.action = action;
+    t.focusRingType = NSFocusRingTypeNone;
+    return t;
+}
+
+- (NSSize)intrinsicContentSize { return NSMakeSize(_boxWidth, 21); }
+
+- (void)drawRect:(NSRect)dirtyRect
+{
+    NSRect b = self.bounds;
+    NSRect box = NSMakeRect(0, 0, NSWidth(b) - 1, NSHeight(b) - 1);
+    BOOL on = self.state == NSControlStateValueOn;
+    [RetroAccent() set];
+    NSRectFill(NSMakeRect(1, NSHeight(b) - 1, NSWidth(b) - 1, 1));
+    NSRectFill(NSMakeRect(NSWidth(b) - 1, 1, 1, NSHeight(b) - 1));
+    if (on) NSRectFill(box);
+    else { [NSColor.textBackgroundColor set]; NSRectFill(box); }
+    [NSColor.labelColor set];
+    NSFrameRectWithWidth(box, 1);
+
+    NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
+    ps.alignment = NSTextAlignmentCenter;
+    NSDictionary *attrs = @{NSFontAttributeName: RetroFont(11, on),
+                            NSForegroundColorAttributeName: on ? NSColor.textBackgroundColor : NSColor.labelColor,
+                            NSParagraphStyleAttributeName: ps};
+    NSSize size = [self.title sizeWithAttributes:attrs];
+    [self.title drawInRect:NSMakeRect(0, floor((NSHeight(box) - size.height) / 2), NSWidth(box), size.height) withAttributes:attrs];
+}
+
+@end
+
+#pragma mark - Pixel frame
+
+// A box with a 1pt outline and a 1pt drop shadow; content sits inside the outline.
+@interface PixelFrame : NSView
++ (instancetype)frameWithContent:(NSView *)content inset:(NSEdgeInsets)inset;
+@end
+
+@implementation PixelFrame
+
++ (instancetype)frameWithContent:(NSView *)content inset:(NSEdgeInsets)inset
+{
+    PixelFrame *f = [PixelFrame new];
+    content.translatesAutoresizingMaskIntoConstraints = NO;
+    [f addSubview:content];
+    [NSLayoutConstraint activateConstraints:@[
+        [content.leadingAnchor constraintEqualToAnchor:f.leadingAnchor constant:1 + inset.left],
+        [content.trailingAnchor constraintEqualToAnchor:f.trailingAnchor constant:-2 - inset.right],
+        [content.topAnchor constraintEqualToAnchor:f.topAnchor constant:1 + inset.top],
+        [content.bottomAnchor constraintEqualToAnchor:f.bottomAnchor constant:-2 - inset.bottom]]];
+    return f;
+}
+
+- (BOOL)isFlipped { return YES; }
+
+- (void)drawRect:(NSRect)dirtyRect
+{
+    NSRect b = self.bounds;
+    NSRect box = NSMakeRect(0, 0, NSWidth(b) - 1, NSHeight(b) - 1);
+    [RetroAccent() set];
+    NSRectFill(NSMakeRect(1, NSHeight(b) - 1, NSWidth(b) - 1, 1));
+    NSRectFill(NSMakeRect(NSWidth(b) - 1, 1, 1, NSHeight(b) - 1));
+    [NSColor.textBackgroundColor set];
+    NSRectFill(box);
+    [NSColor.labelColor set];
+    NSFrameRectWithWidth(box, 1);
+}
+
+@end
+
+#pragma mark - Pixel popup
+
+@interface PixelPopUp : NSPopUpButton
+@end
+
+@implementation PixelPopUp
+
+- (NSDictionary *)titleAttributes
+{
+    return @{NSFontAttributeName: RetroFont(12, NO), NSForegroundColorAttributeName: self.enabled ? NSColor.labelColor : NSColor.disabledControlTextColor};
+}
+
+- (NSSize)intrinsicContentSize
+{
+    CGFloat w = 0;
+    for (NSString *t in self.itemTitles) w = MAX(w, [t sizeWithAttributes:[self titleAttributes]].width);
+    return NSMakeSize(ceil(w) + 34, 21);
+}
+
+- (void)drawRect:(NSRect)dirtyRect
+{
+    NSRect b = self.bounds;
+    NSRect box = NSMakeRect(0, 0, NSWidth(b) - 1, NSHeight(b) - 1);
+    [RetroAccent() set];
+    NSRectFill(NSMakeRect(1, NSHeight(b) - 1, NSWidth(b) - 1, 1));
+    NSRectFill(NSMakeRect(NSWidth(b) - 1, 1, 1, NSHeight(b) - 1));
+    [NSColor.textBackgroundColor set];
+    NSRectFill(box);
+    [NSColor.labelColor set];
+    NSFrameRectWithWidth(box, 1);
+    NSString *title = self.titleOfSelectedItem ?: @"";
+    NSSize size = [title sizeWithAttributes:[self titleAttributes]];
+    [title drawAtPoint:NSMakePoint(8, floor((NSHeight(box) - size.height) / 2)) withAttributes:[self titleAttributes]];
+    // Pixel down-arrow.
+    CGFloat ax = NSWidth(box) - 15, ay = floor(NSHeight(box) / 2) - 1;
+    for (NSInteger i = 0; i < 4; i++) NSRectFill(NSMakeRect(ax + i, ay + i, 7 - 2 * i, 1));
+}
+
+@end
+
+#pragma mark - Section header
+
+// ■ TITLE · · · · · · · ·
+@interface SectionHeader : NSView
+@property (nonatomic, copy) NSString *title;
+@end
+
+@implementation SectionHeader
+
+- (BOOL)isFlipped { return YES; }
+- (NSSize)intrinsicContentSize { return NSMakeSize(NSViewNoIntrinsicMetric, 14); }
+
+- (void)drawRect:(NSRect)dirtyRect
+{
+    CGFloat mid = 7;
+    [RetroAccent() set];
+    NSRectFill(NSMakeRect(0, mid - 3, 6, 6));
+    NSDictionary *attrs = @{NSFontAttributeName: RetroFont(10, YES),
+                            NSForegroundColorAttributeName: RetroAccent(),
+                            NSKernAttributeName: @1.5};
+    NSString *text = self.title.uppercaseString;
+    NSSize size = [text sizeWithAttributes:attrs];
+    [text drawAtPoint:NSMakePoint(12, floor(mid - size.height / 2)) withAttributes:attrs];
+    [NSColor.tertiaryLabelColor set];
+    for (CGFloat x = ceil(12 + size.width + 8); x < NSWidth(self.bounds); x += 3) {
+        NSRectFill(NSMakeRect(x, mid, 1, 1));
+    }
+}
+
+@end
+
+#pragma mark - Calendar list cells
+
+@interface PrefsSourceCell : NSTableCellView
+@end
+
+@implementation PrefsSourceCell
 - (instancetype)init
 {
     self = [super init];
     if (self) {
-        _toolbar = [[NSToolbar alloc] initWithIdentifier:@"Toolbar"];
-        _toolbar.allowsUserCustomization = NO;
-        _toolbar.delegate = self;
-        _toolbarIdentifiers = [NSMutableArray new];
-        _selectedItemTag = 0;
+        self.identifier = @"PrefsSourceCell";
+        NSTextField *t = [NSTextField wrappingLabelWithString:@""];
+        t.translatesAutoresizingMaskIntoConstraints = NO;
+        t.font = RetroFont(11, YES);
+        t.textColor = NSColor.secondaryLabelColor;
+        [self addSubview:t];
+        self.textField = t;
+        [t.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:6].active = YES;
+        [t.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-6].active = YES;
+        [t.topAnchor constraintEqualToAnchor:self.topAnchor constant:6].active = YES;
     }
     return self;
+}
+@end
+
+@interface PrefsCalendarCell : NSView
+@property (nonatomic) NSButton *checkbox;
+@end
+
+@implementation PrefsCalendarCell
+- (instancetype)init
+{
+    self = [super init];
+    if (self) {
+        self.identifier = @"PrefsCalendarCell";
+        _checkbox = PixelCheckbox(@"", nil, nil);
+        _checkbox.translatesAutoresizingMaskIntoConstraints = NO;
+        _checkbox.lineBreakMode = NSLineBreakByTruncatingTail;
+        [self addSubview:_checkbox];
+        [_checkbox.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:6].active = YES;
+        [_checkbox.trailingAnchor constraintLessThanOrEqualToAnchor:self.trailingAnchor constant:-6].active = YES;
+        [_checkbox.centerYAnchor constraintEqualToAnchor:self.centerYAnchor].active = YES;
+    }
+    return self;
+}
+@end
+
+#pragma mark - PrefsVC
+
+@implementation PrefsVC
+{
+    NSButton *_login;
+    PixelToggle *_light, *_dark;
+    NSStackView *_dowRow;
+    NSArray<PixelToggle *> *_dowToggles;
+    NSPopUpButton *_weekStart;
+    NSTableView *_calendarsTV;
+    NSArray *_sourcesAndCalendars;
+    NSArray<NSControl *> *_eventControls;
+    NSPopUpButton *_orgFolder;
+    NSTextField *_orgStatus;
+    PixelToggle *_textColorAuto;
+    NSColorWell *_textColorWell;
+    NSTextField *_textColorHex;
+}
+
+- (NSView *)row:(NSString *)label control:(NSView *)control
+{
+    NSTextField *l = [NSTextField labelWithString:label];
+    l.font = RetroFont(12.5, NO);
+    [l.widthAnchor constraintEqualToConstant:kLabelWidth].active = YES;
+    NSStackView *row = [NSStackView stackViewWithViews:@[l, control]];
+    row.alignment = NSLayoutAttributeCenterY;
+    row.spacing = 0;
+    return row;
+}
+
+- (NSPopUpButton *)popupWithTitles:(NSArray<NSString *> *)titles
+{
+    PixelPopUp *p = [PixelPopUp new];
+    [p addItemsWithTitles:titles];
+    p.font = RetroFont(12, NO);
+    return p;
 }
 
 - (void)loadView
 {
-    self.view = [NSView new];
+    NSStackView *stack = [NSStackView new];
+    stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+    stack.alignment = NSLayoutAttributeLeading;
+    stack.spacing = 8;
+    stack.edgeInsets = NSEdgeInsetsMake(kMargin, kMargin, kMargin, kMargin);
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+
+    SectionHeader *(^header)(NSString *) = ^SectionHeader *(NSString *title) {
+        SectionHeader *h = [SectionHeader new];
+        h.title = title;
+        [stack addArrangedSubview:h];
+        [h.widthAnchor constraintEqualToConstant:kWidth - 2 * kMargin].active = YES;
+        [stack setCustomSpacing:10 afterView:h];
+        return h;
+    };
+    void (^gap)(void) = ^{ [stack setCustomSpacing:22 afterView:stack.arrangedSubviews.lastObject]; };
+
+    // General
+    header(@"General");
+    _login = PixelCheckbox(NSLocalizedString(@"Launch at login", @""), self, @selector(launchAtLogin:));
+    [stack addArrangedSubview:_login];
+    NSButton *beep = PixelCheckbox(NSLocalizedString(@"Beep on the hour", @""), nil, nil);
+    BindToDefault(beep, @"value", kBeepBeepOnTheHour, nil);
+    [stack addArrangedSubview:beep];
+    [stack setCustomSpacing:12 afterView:beep];
+
+    _light = [PixelToggle toggleWithTitle:NSLocalizedString(@"Light", @"") width:62 target:self action:@selector(themeClicked:)];
+    _dark  = [PixelToggle toggleWithTitle:NSLocalizedString(@"Dark", @"") width:62 target:self action:@selector(themeClicked:)];
+    NSStackView *theme = [NSStackView stackViewWithViews:@[_light, _dark]];
+    theme.spacing = 6;
+    [stack addArrangedSubview:[self row:NSLocalizedString(@"Theme", @"") control:theme]];
+
+    NSTextField *format = [NSTextField textFieldWithString:@""];
+    format.font = RetroFont(12, NO);
+    format.bezeled = NO;
+    format.bordered = NO;
+    format.drawsBackground = NO;
+    format.focusRingType = NSFocusRingTypeNone;
+    format.placeholderString = @"(w)MM-dd | HH:mm";
+    format.usesSingleLineMode = YES;
+    format.refusesFirstResponder = YES;
+    PixelFrame *formatFrame = [PixelFrame frameWithContent:format inset:NSEdgeInsetsMake(3, 5, 3, 5)];
+    [formatFrame.widthAnchor constraintEqualToConstant:kWidth - 2 * kMargin - kLabelWidth].active = YES;
+    NSString *ph = format.placeholderString;
+    BindToDefault(format, @"value", kClockFormat, @{NSNullPlaceholderBindingOption: ph, NSNoSelectionPlaceholderBindingOption: ph, NSMultipleValuesPlaceholderBindingOption: ph, NSNotApplicablePlaceholderBindingOption: ph});
+    [stack addArrangedSubview:[self row:NSLocalizedString(@"Menu bar", @"") control:formatFrame]];
+    [stack setCustomSpacing:4 afterView:stack.arrangedSubviews.lastObject];
+
+    NSTextField *formatHelp = [NSTextField wrappingLabelWithString:NSLocalizedString(@"yyyy year · MM month · dd day · E weekday\nHH:mm 24-hour · h:mm a 12-hour · w week no.\nOther characters show as typed. Empty = no text.", @"")];
+    formatHelp.font = RetroFont(10, NO);
+    formatHelp.textColor = NSColor.secondaryLabelColor;
+    formatHelp.selectable = NO;
+    [formatHelp.widthAnchor constraintEqualToConstant:kWidth - 2 * kMargin - kLabelWidth].active = YES;
+    NSView *helpIndent = [NSView new];
+    [helpIndent.widthAnchor constraintEqualToConstant:kLabelWidth].active = YES;
+    NSStackView *helpRow = [NSStackView stackViewWithViews:@[helpIndent, formatHelp]];
+    helpRow.spacing = 0;
+    helpRow.alignment = NSLayoutAttributeTop;
+    [stack addArrangedSubview:helpRow];
+    [stack setCustomSpacing:12 afterView:helpRow];
+
+    _textColorWell = [NSColorWell colorWellWithStyle:NSColorWellStyleMinimal];
+    _textColorWell.supportsAlpha = NO;
+    _textColorWell.target = self;
+    _textColorWell.action = @selector(textColorWellChanged:);
+    [_textColorWell.widthAnchor constraintEqualToConstant:36].active = YES;
+    [_textColorWell.heightAnchor constraintEqualToConstant:20].active = YES;
+    _textColorHex = [NSTextField textFieldWithString:@""];
+    _textColorHex.font = RetroFont(12, NO);
+    _textColorHex.bezeled = NO;
+    _textColorHex.bordered = NO;
+    _textColorHex.drawsBackground = NO;
+    _textColorHex.focusRingType = NSFocusRingTypeNone;
+    _textColorHex.placeholderString = @"#RRGGBB";
+    _textColorHex.usesSingleLineMode = YES;
+    _textColorHex.target = self;
+    _textColorHex.action = @selector(textColorHexChanged:);
+    PixelFrame *hexFrame = [PixelFrame frameWithContent:_textColorHex inset:NSEdgeInsetsMake(3, 5, 3, 5)];
+    [hexFrame.widthAnchor constraintEqualToConstant:80].active = YES;
+    _textColorAuto = [PixelToggle toggleWithTitle:NSLocalizedString(@"Auto", @"") width:52 target:self action:@selector(textColorAutoClicked:)];
+    NSStackView *textColor = [NSStackView stackViewWithViews:@[_textColorAuto, _textColorWell, hexFrame]];
+    textColor.spacing = 8;
+    [stack addArrangedSubview:[self row:NSLocalizedString(@"Text color", @"") control:textColor]];
+
+    gap();
+
+    // Calendar
+    header(@"Calendar");
+    _weekStart = [self popupWithTitles:@[NSLocalizedString(@"Sunday", @""), NSLocalizedString(@"Monday", @""),
+                                         NSLocalizedString(@"Tuesday", @""), NSLocalizedString(@"Wednesday", @""),
+                                         NSLocalizedString(@"Thursday", @""), NSLocalizedString(@"Friday", @""),
+                                         NSLocalizedString(@"Saturday", @"")]];
+    _weekStart.target = self;
+    _weekStart.action = @selector(weekStartChanged:);
+    [stack addArrangedSubview:[self row:NSLocalizedString(@"Week starts", @"") control:_weekStart]];
+
+    NSDateFormatter *df = [NSDateFormatter new];
+    NSMutableArray *dows = [NSMutableArray new];
+    for (NSInteger i = 0; i < 7; i++) {
+        PixelToggle *t = [PixelToggle toggleWithTitle:df.veryShortWeekdaySymbols[i] width:24 target:self action:@selector(highlightClicked:)];
+        t.tag = i;
+        [t setAccessibilityLabel:df.standaloneWeekdaySymbols[i]];
+        [dows addObject:t];
+    }
+    _dowToggles = dows;
+    _dowRow = [NSStackView new];
+    _dowRow.spacing = 4;
+    [stack addArrangedSubview:[self row:NSLocalizedString(@"Highlight", @"") control:_dowRow]];
+    [stack setCustomSpacing:12 afterView:stack.arrangedSubviews.lastObject];
+
+    NSButton *dots = PixelCheckbox(NSLocalizedString(@"Show event dots", @""), nil, nil);
+    BindToDefault(dots, @"value", kShowEventDots, nil);
+    [stack addArrangedSubview:dots];
+    NSButton *weeks = PixelCheckbox(NSLocalizedString(@"Show week numbers", @""), nil, nil);
+    BindToDefault(weeks, @"value", kShowWeeks, nil);
+    [stack addArrangedSubview:weeks];
+    gap();
+
+    // Events
+    header(@"Events");
+    _calendarsTV = [NSTableView new];
+    _calendarsTV.headerView = nil;
+    _calendarsTV.allowsColumnResizing = NO;
+    _calendarsTV.intercellSpacing = NSZeroSize;
+    _calendarsTV.style = NSTableViewStylePlain;
+    _calendarsTV.dataSource = self;
+    _calendarsTV.delegate = self;
+    NSTableColumn *col = [[NSTableColumn alloc] initWithIdentifier:@"Calendars"];
+    col.width = kWidth - 2 * kMargin - 3;
+    [_calendarsTV addTableColumn:col];
+    NSScrollView *tvScroll = [NSScrollView new];
+    tvScroll.hasVerticalScroller = YES;
+    tvScroll.autohidesScrollers = YES;
+    tvScroll.borderType = NSNoBorder;
+    tvScroll.drawsBackground = NO;
+    tvScroll.documentView = _calendarsTV;
+    _calendarsTV.backgroundColor = NSColor.clearColor;
+    PixelFrame *tvFrame = [PixelFrame frameWithContent:tvScroll inset:NSEdgeInsetsMake(2, 0, 2, 0)];
+    [tvFrame.widthAnchor constraintEqualToConstant:kWidth - 2 * kMargin].active = YES;
+    [tvFrame.heightAnchor constraintEqualToConstant:118].active = YES;
+    [stack addArrangedSubview:tvFrame];
+    [stack setCustomSpacing:12 afterView:tvFrame];
+
+    NSPopUpButton *days = [self popupWithTitles:@[NSLocalizedString(@"No events", @""), NSLocalizedString(@"1 day", @""),
+                                                  NSLocalizedString(@"2 days", @""), NSLocalizedString(@"3 days", @""),
+                                                  NSLocalizedString(@"4 days", @""), NSLocalizedString(@"5 days", @""),
+                                                  NSLocalizedString(@"6 days", @""), NSLocalizedString(@"7 days", @""),
+                                                  NSLocalizedString(@"14 days", @""), NSLocalizedString(@"31 days", @"")]];
+    BindToDefault(days, @"selectedIndex", kShowEventDays, nil);
+    [stack addArrangedSubview:[self row:NSLocalizedString(@"List shows", @"") control:days]];
+    [stack setCustomSpacing:12 afterView:stack.arrangedSubviews.lastObject];
+
+    NSButton *location = PixelCheckbox(NSLocalizedString(@"Show event location", @""), nil, nil);
+    BindToDefault(location, @"value", kShowLocation, nil);
+    [stack addArrangedSubview:location];
+    NSButton *empty = PixelCheckbox(NSLocalizedString(@"Show days with no events", @""), nil, nil);
+    BindToDefault(empty, @"value", kShowDaysWithNoEventsInAgenda, nil);
+    [stack addArrangedSubview:empty];
+    _eventControls = @[days, location, empty];
+    gap();
+
+    // Org
+    header(@"Org");
+    _orgFolder = [self popupWithTitles:@[@"", NSLocalizedString(@"Choose…", @"")]];
+    _orgFolder.target = self;
+    _orgFolder.action = @selector(orgFolderChanged:);
+    ((NSPopUpButtonCell *)_orgFolder.cell).lineBreakMode = NSLineBreakByTruncatingMiddle;
+    [_orgFolder.widthAnchor constraintLessThanOrEqualToConstant:kWidth - 2 * kMargin - kLabelWidth].active = YES;
+    [stack addArrangedSubview:[self row:NSLocalizedString(@"Folder", @"") control:_orgFolder]];
+    _orgStatus = [NSTextField wrappingLabelWithString:@""];
+    _orgStatus.font = RetroFont(10, NO);
+    _orgStatus.textColor = NSColor.systemRedColor;
+    _orgStatus.selectable = NO;
+    [_orgStatus.widthAnchor constraintEqualToConstant:kWidth - 2 * kMargin - kLabelWidth].active = YES;
+    NSView *statusIndent = [NSView new];
+    [statusIndent.widthAnchor constraintEqualToConstant:kLabelWidth].active = YES;
+    NSStackView *statusRow = [NSStackView stackViewWithViews:@[statusIndent, _orgStatus]];
+    statusRow.spacing = 0;
+    [stack addArrangedSubview:statusRow];
+    NSPopUpButton *openWith = [self popupWithTitles:@[NSLocalizedString(@"Default app", @""),
+                                                      NSLocalizedString(@"Emacs in Terminal", @""),
+                                                      NSLocalizedString(@"Emacs in Ghostty", @"")]];
+    BindToDefault(openWith, @"selectedIndex", kOrgOpenWith, nil);
+    [stack addArrangedSubview:[self row:NSLocalizedString(@"Open in", @"") control:openWith]];
+
+    NSView *v = [NSView new];
+    [v addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.leadingAnchor constraintEqualToAnchor:v.leadingAnchor],
+        [stack.trailingAnchor constraintEqualToAnchor:v.trailingAnchor],
+        [stack.topAnchor constraintEqualToAnchor:v.topAnchor],
+        [stack.bottomAnchor constraintEqualToAnchor:v.bottomAnchor],
+        [v.widthAnchor constraintEqualToConstant:kWidth]]];
+    v.frame = NSMakeRect(0, 0, kWidth, stack.fittingSize.height);
+    self.view = v;
+    self.title = NSLocalizedString(@"Settings", @"");
+
+    [self updateWeekStart];
+}
+
+- (void)viewWillAppear
+{
+    [super viewWillAppear];
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    _login.hidden = [defaults boolForKey:kDoNotCheckLoginItemStatus];
+    _login.state = (!_login.hidden && MOIsLoginItemEnabled()) ? NSControlStateValueOn : NSControlStateValueOff;
+    [self updateTheme];
+    [self updateWeekStart];
+    [self updateOrgFolder];
+    [self updateTextColor];
+    _sourcesAndCalendars = [self.ec sourcesAndCalendars];
+    for (NSControl *c in _eventControls) c.enabled = self.ec.calendarAccessGranted;
+    [_calendarsTV reloadData];
 }
 
 - (void)viewDidAppear
 {
     [super viewDidAppear];
-    if (self.view.window.toolbar == nil) {
-        self.view.window.toolbar = _toolbar;
-        self.view.window.toolbarStyle = NSWindowToolbarStylePreference;
-        [self widenWindowToFitToolbar];
+    [self.view.window makeFirstResponder:nil];
+}
+
+#pragma mark - Actions
+
+- (void)launchAtLogin:(NSButton *)sender
+{
+    MOEnableLoginItem(sender.state == NSControlStateValueOn);
+}
+
+- (void)updateTheme
+{
+    ThemePreference pref = [NSUserDefaults.standardUserDefaults integerForKey:kThemePreference];
+    BOOL dark = pref == ThemePreferenceDark;
+    if (pref == ThemePreferenceSystem) {
+        dark = [NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] == NSAppearanceNameDarkAqua;
     }
+    _light.state = dark ? NSControlStateValueOff : NSControlStateValueOn;
+    _dark.state = dark ? NSControlStateValueOn : NSControlStateValueOff;
 }
 
-- (void)widenWindowToFitToolbar
+- (void)themeClicked:(PixelToggle *)sender
 {
-    // If the window is too narrow for the tab labels (which happens
-    // in some languages), the toolbar moves tabs into its overflow
-    // menu. AppKit has no option to prevent that, but it does report
-    // which items are visible, and updates that synchronously on
-    // layout. So widen the window until every item is visible. All
-    // tabs then use the new width.
-    NSWindow *window = self.view.window;
-    CGFloat maxWidth = NSWidth(window.screen.visibleFrame);
-    [window layoutIfNeeded];
-    if (_toolbar.visibleItems == nil) return; // Toolbar not laid out yet.
-    while (_toolbar.visibleItems.count < _toolbar.items.count
-           && NSWidth(window.frame) + 10 <= maxWidth) {
-        CGFloat oldWidth = NSWidth(window.frame);
-        NSRect frame = NSInsetRect(window.frame, -5, 0);
-        [window setFrame:frame display:NO];
-        [window layoutIfNeeded];
-        if (NSWidth(window.frame) <= oldWidth) break; // Couldn't widen.
-        _contentWidth = NSWidth([window contentRectForFrameRect:window.frame]);
+    ThemePreference pref = sender == _dark ? ThemePreferenceDark : ThemePreferenceLight;
+    [NSUserDefaults.standardUserDefaults setInteger:pref forKey:kThemePreference];
+    [self updateTheme];
+}
+
+- (void)updateTextColor
+{
+    NSColor *color = ColorFromHex([NSUserDefaults.standardUserDefaults stringForKey:kMenubarTextColor]);
+    _textColorAuto.state = color ? NSControlStateValueOff : NSControlStateValueOn;
+    _textColorWell.color = color ?: NSColor.labelColor;
+    _textColorHex.stringValue = color ? HexFromColor(color) : @"";
+}
+
+- (void)textColorAutoClicked:(PixelToggle *)sender
+{
+    [NSUserDefaults.standardUserDefaults setObject:@"" forKey:kMenubarTextColor];
+    [self updateTextColor];
+}
+
+- (void)textColorWellChanged:(NSColorWell *)sender
+{
+    NSString *hex = HexFromColor(sender.color);
+    [NSUserDefaults.standardUserDefaults setObject:hex forKey:kMenubarTextColor];
+    [self updateTextColor];
+}
+
+- (void)textColorHexChanged:(NSTextField *)sender
+{
+    NSString *text = [sender.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    NSColor *color = ColorFromHex(text);
+    if (color || text.length == 0) {
+        [NSUserDefaults.standardUserDefaults setObject:color ? HexFromColor(color) : @"" forKey:kMenubarTextColor];
     }
+    [self updateTextColor];
 }
 
-- (void)showAbout
+- (void)updateOrgFolder
 {
-    [self selectTabAtIndex:[self aboutTabIndex]];
-}
+    NSString *path = [NSUserDefaults.standardUserDefaults stringForKey:kOrgDirectory];
+    NSMenuItem *item = [_orgFolder itemAtIndex:0];
+    item.title = path.stringByAbbreviatingWithTildeInPath;
+    item.image = nil;
+    [_orgFolder selectItemAtIndex:0];
 
-- (void)showPrefs
-{
-    if (_selectedItemTag == [self aboutTabIndex]) {
-        [self selectTabAtIndex:0]; // General is the first tab.
+    NSString *status = nil;
+    NSString *dir = path.stringByExpandingTildeInPath;
+    BOOL isDir = NO;
+    if (!OrgEmacsPath()) {
+        status = NSLocalizedString(@"Emacs not found. Install it (brew install emacs) or set EmacalEmacsPath.", @"");
     }
+    else if (![NSFileManager.defaultManager fileExistsAtPath:dir isDirectory:&isDir] || !isDir) {
+        status = NSLocalizedString(@"This folder doesn't exist. Choose your Org folder.", @"");
+    }
+    else {
+        NSArray *names = [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:NULL];
+        NSUInteger orgCount = [names indexesOfObjectsPassingTest:^BOOL(NSString *name, NSUInteger i, BOOL *stop) {
+            return [name.pathExtension isEqualToString:@"org"] && ![name hasPrefix:@"."];
+        }].count;
+        if (orgCount == 0) status = NSLocalizedString(@"No .org files directly in this folder.", @"");
+    }
+    _orgStatus.stringValue = status ?: @"";
+    _orgStatus.superview.hidden = status == nil;
 }
 
-- (NSInteger)aboutTabIndex
+- (void)orgFolderChanged:(NSPopUpButton *)sender
 {
-    return [self.childViewControllers indexOfObjectPassingTest:^BOOL(NSViewController *vc, NSUInteger idx, BOOL *stop) {
-        return [vc isKindOfClass:[PrefsAboutVC class]];
+    if (sender.indexOfSelectedItem != 1) return;
+    [self updateOrgFolder];
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.canChooseFiles = NO;
+    panel.canChooseDirectories = YES;
+    panel.allowsMultipleSelection = NO;
+    panel.directoryURL = [NSURL fileURLWithPath:[[NSUserDefaults.standardUserDefaults stringForKey:kOrgDirectory] stringByExpandingTildeInPath]];
+    [panel beginSheetModalForWindow:self.view.window completionHandler:^(NSModalResponse result) {
+        if (result != NSModalResponseOK) return;
+        [NSUserDefaults.standardUserDefaults setObject:panel.URL.path.stringByAbbreviatingWithTildeInPath forKey:kOrgDirectory];
+        [self updateOrgFolder];
     }];
 }
 
-- (void)selectTabAtIndex:(NSInteger)index
+- (void)updateWeekStart
 {
-    NSString *identifier = _toolbarIdentifiers[index];
-    NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:identifier];
-    item.tag = index;
-    _toolbar.selectedItemIdentifier = identifier;
-    [self switchToTabForToolbarItem:item animated:NO];
-}
-
-- (void)setChildViewControllers:(NSArray<__kindof NSViewController *> *)childViewControllers
-{
-    [super setChildViewControllers:childViewControllers];
-    // Every tab uses the width of the widest tab, so the window
-    // only changes height when switching tabs.
-    for (NSViewController *childViewController in childViewControllers) {
-        [_toolbarIdentifiers addObject:childViewController.title];
-        _contentWidth = MAX(_contentWidth, childViewController.view.fittingSize.width);
-        childViewController.view.autoresizingMask = NSViewWidthSizable;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSInteger start = MAX(0, MIN(6, [defaults integerForKey:kWeekStartDOW]));
+    DOWMask mask = [defaults integerForKey:kHighlightedDOWs];
+    [_weekStart selectItemAtIndex:start];
+    NSMutableArray *ordered = [NSMutableArray new];
+    for (NSInteger i = 0; i < 7; i++) {
+        PixelToggle *t = _dowToggles[(start + i) % 7];
+        t.state = (mask & (1 << t.tag)) ? NSControlStateValueOn : NSControlStateValueOff;
+        [ordered addObject:t];
     }
-    [self.view setFrame:NSMakeRect(0, 0, _contentWidth, childViewControllers[0].view.fittingSize.height)];
-    [childViewControllers[0].view setFrame:self.view.bounds];
-    [self.view addSubview:childViewControllers[0].view];
-    [_toolbar setSelectedItemIdentifier:_toolbarIdentifiers[0]];
+    [_dowRow setViews:ordered inGravity:NSStackViewGravityLeading];
 }
 
-- (void)toolbarItemClicked:(NSToolbarItem *)item
+- (void)weekStartChanged:(NSPopUpButton *)sender
 {
-    [self switchToTabForToolbarItem:item animated:YES];
+    [NSUserDefaults.standardUserDefaults setInteger:sender.indexOfSelectedItem forKey:kWeekStartDOW];
+    [self updateWeekStart];
 }
 
-- (void)switchToTabForToolbarItem:(NSToolbarItem *)item animated:(BOOL)animated
+- (void)highlightClicked:(PixelToggle *)sender
 {
-    if (_selectedItemTag == item.tag) return;
-
-    NSViewController *toVC = [self viewControllerForItemIdentifier:item.itemIdentifier];
-    if (toVC == nil) return;
-
-    _selectedItemTag = item.tag;
-
-    NSWindow *window = self.view.window;
-    NSRect contentRect = NSMakeRect(0, 0, _contentWidth, toVC.view.fittingSize.height);
-    NSRect contentFrame = [window frameRectForContentRect:contentRect];
-    CGFloat windowHeightDelta = window.frame.size.height - contentFrame.size.height;
-    NSPoint newOrigin = NSMakePoint(window.frame.origin.x, window.frame.origin.y + windowHeightDelta);
-    NSRect newFrame = (NSRect){newOrigin, contentFrame.size};
-
-    // Only the selected tab's view is ever in self.view. The old tab's
-    // view disappears at once (only the new one fades in), so remove it
-    // now instead of when the animation ends. That way switching again
-    // before the animation ends needs no special handling.
-    for (NSView *view in [self.view.subviews copy]) {
-        if (view != toVC.view) [view removeFromSuperview];
+    DOWMask mask = DOWMaskNone;
+    for (PixelToggle *t in _dowToggles) {
+        if (t.state == NSControlStateValueOn) mask |= (1 << t.tag);
     }
-
-    [toVC.view setAlphaValue:0];
-    [toVC.view setFrame:contentRect];
-    [self.view addSubview:toVC.view];
-
-    [NSAnimationContext runAnimationGroup:^(NSAnimationContext * _Nonnull context) {
-        [context setDuration:animated ? 0.2 : 0];
-        [window.animator setFrame:newFrame display:NO];
-        [toVC.view.animator setAlphaValue:1];
-    }];
+    [NSUserDefaults.standardUserDefaults setInteger:mask forKey:kHighlightedDOWs];
 }
 
-- (NSViewController *)viewControllerForItemIdentifier:(NSString *)itemIdentifier
+- (void)calendarClicked:(NSButton *)checkbox
 {
-    for (NSViewController *vc in self.childViewControllers) {
-        if ([vc.title isEqualToString:itemIdentifier]) return vc;
+    CalendarInfo *info = _sourcesAndCalendars[checkbox.tag];
+    [self.ec updateSelectedCalendarsForIdentifier:info.calendar.calendarIdentifier selected:checkbox.state == NSControlStateValueOn];
+    _sourcesAndCalendars = [self.ec sourcesAndCalendars];
+    [_calendarsTV reloadData];
+}
+
+#pragma mark - Calendar list
+
+- (NSInteger)numberOfRowsInTableView:(NSTableView *)tableView
+{
+    return self.ec.calendarAccessGranted ? _sourcesAndCalendars.count : 1;
+}
+
+- (CGFloat)tableView:(NSTableView *)tableView heightOfRow:(NSInteger)row
+{
+    if (!self.ec.calendarAccessGranted) return 80;
+    return [_sourcesAndCalendars[row] isKindOfClass:[NSString class]] ? 24 : 22;
+}
+
+- (BOOL)tableView:(NSTableView *)tableView shouldSelectRow:(NSInteger)row
+{
+    return NO;
+}
+
+- (NSView *)tableView:(NSTableView *)tableView viewForTableColumn:(NSTableColumn *)tableColumn row:(NSInteger)row
+{
+    if (!self.ec.calendarAccessGranted || [_sourcesAndCalendars[row] isKindOfClass:[NSString class]]) {
+        PrefsSourceCell *cell = [tableView makeViewWithIdentifier:@"PrefsSourceCell" owner:self] ?: [PrefsSourceCell new];
+        cell.textField.stringValue = self.ec.calendarAccessGranted
+            ? [_sourcesAndCalendars[row] uppercaseString]
+            : NSLocalizedString(@"Calendar access denied. Allow it in System Settings › Privacy & Security › Calendars.", @"");
+        return cell;
     }
-    return nil;
-}
-
-#pragma mark -
-#pragma mark NSToolbarDelegate
-
-- (nullable NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSString *)itemIdentifier willBeInsertedIntoToolbar:(BOOL)flag
-{
-    NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:itemIdentifier];
-    item.label = itemIdentifier;
-    item.image = [NSImage imageNamed:NSStringFromClass([[self viewControllerForItemIdentifier:itemIdentifier] class])];
-    item.target = self;
-    item.action = @selector(toolbarItemClicked:);
-    item.tag = [_toolbarIdentifiers indexOfObject:itemIdentifier];
-    return item;
-}
-
-- (NSArray<NSString *> *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar
-{
-    return _toolbarIdentifiers;
-}
-
-- (NSArray<NSString *> *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar
-{
-    return _toolbarIdentifiers;
-}
-
-- (NSArray<NSString *> *)toolbarSelectableItemIdentifiers:(NSToolbar *)toolbar
-{
-    return _toolbarIdentifiers;
+    CalendarInfo *info = _sourcesAndCalendars[row];
+    PrefsCalendarCell *cell = [tableView makeViewWithIdentifier:@"PrefsCalendarCell" owner:self] ?: [PrefsCalendarCell new];
+    cell.checkbox.target = self;
+    cell.checkbox.action = @selector(calendarClicked:);
+    cell.checkbox.tag = row;
+    cell.checkbox.state = info.selected ? NSControlStateValueOn : NSControlStateValueOff;
+    cell.checkbox.attributedTitle = [[NSAttributedString alloc] initWithString:info.calendar.title attributes:@{
+        NSForegroundColorAttributeName: info.calendar.color ?: NSColor.labelColor,
+        NSFontAttributeName: RetroFont(12, YES)}];
+    return cell;
 }
 
 @end

@@ -7,13 +7,14 @@
 //
 
 #import <Cocoa/Cocoa.h>
+#import "MoPopover.h"
 
 @class EventCenter;
 
 @interface EventViewController : NSViewController <NSTextFieldDelegate, NSTextViewDelegate>
 
 @property (nonatomic, weak) EventCenter *ec;
-@property (nonatomic, weak) NSPopover *enclosingPopover;
+@property (nonatomic, weak) MoPopover *enclosingPopover;
 @property (nonatomic, weak) NSCalendar *cal;
 @property (nonatomic) NSDate *calSelectedDate;
 // The Itsycal window's undo manager. Saving registers undo here

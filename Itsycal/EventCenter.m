@@ -7,19 +7,15 @@
 //
 
 #import <os/log.h>
+#import <CoreServices/CoreServices.h>
 #import <AppKit/NSWorkspace.h>
 #import <AppKit/NSAlert.h>
 #import <AppKit/NSGraphics.h>
 #import "EventCenter.h"
 #import "Itsycal.h"
-#import "ReminderRecurrence.h"
 
 // NSUserDefaults key for array of selected calendar IDs.
 static NSString *kSelectedCalendars = @"SelectedCalendars";
-
-// When completed reminders are hidden, a reminder stays this many
-// seconds after it's checked off, so the user sees it happen.
-static const NSTimeInterval kCompletedReminderLinger = 1;
 
 // meetingURL is readonly in the header; only EventCenter sets it.
 @interface EventInfo ()
@@ -30,40 +26,20 @@ static const NSTimeInterval kCompletedReminderLinger = 1;
 // Properties auto-synthesized.
 @implementation CalendarInfo @end
 @implementation EventInfo
-- (EKCalendarItem *)item { return _event ?: _reminder; }
+- (EKCalendarItem *)item { return _event; }
 - (NSString *)location
 {
     NSString *location = [self.item.location stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     return location.length > 0 ? location : nil;
 }
-- (NSDate *)startDate { return _reminder ? _dueDate : _event.startDate; }
-- (NSDate *)endDate { return _reminder ? _dueDate : _event.endDate; }
-- (BOOL)isRealAllDay { return _reminder ? _isAllDay : _event.isAllDay; }
+- (NSDate *)startDate { return _event.startDate; }
+- (NSDate *)endDate { return _event.endDate; }
+- (BOOL)isRealAllDay { return _event.isAllDay; }
 @end
 
 static NSURL *MeetingURLForEvent(EKEvent *event); // see below
-static NSDate *DueDateForReminder(EKReminder *reminder, BOOL *hasTime, NSCalendar **calendar); // see below
-static NSArray<NSDictionary *> *AlarmValuesOfReminder(EKReminder *reminder); // see below
 static NSComparisonResult CompareItemsOnDay(EventInfo *e1, EventInfo *e2); // see below
 
-// The parts of a reminder that checking it off can change, kept as
-// plain values (not EventKit objects, which -[EKEventStore reset]
-// can invalidate) so undo can put them back.
-@interface ReminderState : NSObject
-@property (nonatomic) NSDateComponents *dueDateComponents;
-@property (nonatomic) NSDateComponents *startDateComponents;
-@property (nonatomic) NSDate *dueDate;
-@property (nonatomic) NSDate *completionDate;
-// See AlarmValuesOfReminder().
-@property (nonatomic) NSArray<NSDictionary *> *alarmValues;
-// The remaining count of a repeating reminder that ends after a number
-// of times, or 0. EventKit lowers it when the reminder is checked off.
-@property (nonatomic) NSUInteger occurrenceCount;
-+ (instancetype)stateOfReminder:(EKReminder *)reminder;
-// Put back what checking off a repeating reminder changes: its dates,
-// alarms and remaining count.
-- (void)restoreReminder:(EKReminder *)reminder;
-@end
 typedef EKEvent *(^EventMaker)(EKEventStore *store);
 static EventMaker EventMakerForEvent(EKEvent *event); // see below
 
@@ -73,17 +49,18 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
     NSMutableDictionary  *_eventsForDate;          // _queueWork
     NSDictionary         *_filteredEventsForDate;  // _queueIsol
     NSMutableIndexSet    *_previouslyFetchedDates; // _queueWork
-    NSMutableDictionary<NSString *, NSDate *> *_completedRemindersFirstSeen; // _queueWork
-    NSArray<EKReminder *> *_incompleteReminders;   // _queueWork; nil until fetched
-    NSArray<EKReminder *> *_completedReminders;    // _queueWork; nil until fetched
-    NSArray<EventInfo *>  *_overdueCandidates;     // _queueWork
     NSSet<NSString *>     *_previousIncompleteIDs; // _queueWork
-    NSArray<EventInfo *>  *_filteredOverdueCandidates; // _queueIsol
-    NSUInteger            _lingerRefetchGeneration; // main thread
     NSArray              *_sourcesAndCalendars;    // _queueIsol2
     dispatch_queue_t      _queueWork;
     dispatch_queue_t      _queueIsol;
     dispatch_queue_t      _queueIsol2;
+    NSDictionary<NSNumber *, NSArray<NSDictionary *> *> *_orgEntriesByJulian; // _queueWork
+    EKCalendar           *_orgCalendar;
+    dispatch_queue_t      _orgQueue;
+    BOOL                  _orgExportRunning;  // _orgQueue
+    BOOL                  _orgExportPending;  // _orgQueue
+    FSEventStreamRef      _orgStream;
+    NSTimer              *_orgTimer;
 }
 
 - (instancetype)initWithCalendar:(NSCalendar *)calendar delegate:(id<EventCenterDelegate>)delegate {
@@ -101,13 +78,6 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
             // that would happen every time the user launches Itsycal
             // (including when the system launches it at startup) and
             // seeing the same modal alert would get old fast.
-            // Reminders don't need calendar access, so fetch them
-            // (and their lists) if the user granted reminders access.
-            if ([EKEventStore authorizationStatusForEntityType:EKEntityTypeReminder] == EKAuthorizationStatusFullAccess) {
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    [self refetchAll];
-                });
-            }
         }
     };
     
@@ -118,10 +88,7 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
         _sourcesAndCalendars = [NSArray new];
         _eventsForDate  = [NSMutableDictionary new];
         _filteredEventsForDate = [NSDictionary new];
-        _overdueCandidates = @[];
-        _filteredOverdueCandidates = @[];
         _previouslyFetchedDates = [NSMutableIndexSet new];
-        _completedRemindersFirstSeen = [NSMutableDictionary new];
         _queueWork = dispatch_queue_create("com.mowglii.Itsycal.queueWork", DISPATCH_QUEUE_SERIAL);
         _queueIsol = dispatch_queue_create("com.mowglii.Itsycal.queueIsol", DISPATCH_QUEUE_SERIAL);
         _queueIsol2 = dispatch_queue_create("com.mowglii.Itsycal.queueIsol2", DISPATCH_QUEUE_SERIAL);
@@ -133,11 +100,15 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
         [[NSNotificationCenter defaultCenter] addObserverForName:EKEventStoreChangedNotification object:_store queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
             [weakSelf refetchAll];
         }];
+        [self _startOrgSource];
     }
     return self;
 }
 
 - (void)dealloc {
+    [self _stopOrgStream];
+    if (_orgTimer) [NSUserDefaults.standardUserDefaults removeObserver:self forKeyPath:kOrgDirectory];
+    [_orgTimer invalidate];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
@@ -145,30 +116,6 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
 
 - (BOOL)calendarAccessGranted {
     return [EKEventStore authorizationStatusForEntityType:EKEntityTypeEvent] == EKAuthorizationStatusFullAccess;
-}
-
-- (EKAuthorizationStatus)remindersAuthorizationStatus {
-    return [EKEventStore authorizationStatusForEntityType:EKEntityTypeReminder];
-}
-
-- (void)requestRemindersAccessWithCompletion:(void (^)(void))completion {
-    [_store requestFullAccessToRemindersWithCompletion:^(BOOL granted, NSError *error) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (granted) {
-                // Reset on _queueWork, which fetches with the store,
-                // so it can't happen in the middle of a fetch.
-                dispatch_async(self->_queueWork, ^{
-                    [self->_store reset];
-                });
-                [self refetchAll];
-            }
-            // -refetchAll does its work on _queueWork, which is serial,
-            // so this runs after the reminder lists have been fetched.
-            dispatch_async(self->_queueWork, ^{
-                dispatch_async(dispatch_get_main_queue(), completion);
-            });
-        });
-    }];
 }
 
 - (NSString *)defaultCalendarIdentifier {
@@ -199,14 +146,12 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
     // The user has selected/unselected a calendar in Prefs.
     // Update the kSelectedCalendars array in NSUserDefaults.
     __block NSMutableArray *selectedCalendars = [NSMutableArray new];
-    __block BOOL isReminderList = NO;
     dispatch_sync(_queueIsol2, ^{
         for (id obj in self->_sourcesAndCalendars) {
             if ([obj isKindOfClass:[CalendarInfo class]]) {
                 CalendarInfo *info = obj;
                 if ([info.calendar.calendarIdentifier isEqualToString:identifier]) {
                     info.selected = selected;
-                    isReminderList = (info.calendar.allowedEntityTypes & EKEntityMaskReminder) != 0;
                 }
                 if (info.selected) {
                     [selectedCalendars addObject:info.calendar.calendarIdentifier];
@@ -216,13 +161,6 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
     });
     [[NSUserDefaults standardUserDefaults] setObject:selectedCalendars forKey:kSelectedCalendars];
     
-    // Reminders are only fetched from selected lists (see
-    // -_fetchRemindersReturningLingeringIDs:), so refetch.
-    if (isReminderList) {
-        [self refetchAll];
-        return;
-    }
-
     // Filter events based on new calendar selection.
     dispatch_async(_queueWork, ^{
         [self _filterEvents];
@@ -245,19 +183,6 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
         filteredEventsForDate = [self->_filteredEventsForDate copy];
     });
     return filteredEventsForDate;
-}
-
-- (NSArray<EventInfo *> *)remindersDueBeforeDate:(NSDate *)date {
-    __block NSArray<EventInfo *> *candidates;
-    dispatch_sync(_queueIsol, ^{
-        candidates = self->_filteredOverdueCandidates;
-    });
-    // Already sorted. See -_filterEvents.
-    NSMutableArray<EventInfo *> *reminders = [NSMutableArray new];
-    for (EventInfo *info in candidates) {
-        if ([info.dueDate compare:date] == NSOrderedAscending) [reminders addObject:info];
-    }
-    return reminders;
 }
 
 - (void)fetchEvents {
@@ -332,164 +257,6 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
     }];
 }
 
-- (BOOL)setReminder:(EKReminder *)reminder completed:(BOOL)completed undoManager:(NSUndoManager *)undoManager error:(NSError **)error {
-    return [self _setReminder:reminder completed:completed completionDate:nil undoManager:undoManager error:error];
-}
-
-// completionDate is the date to record when checking off, or nil
-// for now. Undoing an uncheck uses it to restore the original date.
-- (BOOL)_setReminder:(EKReminder *)reminder completed:(BOOL)completed completionDate:(NSDate *)completionDate undoManager:(NSUndoManager *)undoManager error:(NSError **)error {
-    ReminderState *before = [ReminderState stateOfReminder:reminder];
-    BOOL wasCompleted = reminder.isCompleted;
-    NSDate *savedAt = [NSDate date];
-    reminder.completed = completed;
-    if (completed && completionDate) reminder.completionDate = completionDate;
-    if (![_store saveReminder:reminder commit:YES error:error]) {
-        reminder.completed = wasCompleted;
-        if (wasCompleted) reminder.completionDate = before.completionDate;
-        return NO;
-    }
-    // When EventKit checks off a repeating reminder that has a next
-    // occurrence, it saves a completed copy and moves this reminder,
-    // still incomplete, to its next due date. Go by what it did, not
-    // by hasRecurrenceRules: the last occurrence of a series that
-    // ends is just completed in place.
-    BOOL advanced = completed && !reminder.isCompleted;
-    if (advanced) {
-        [self _registerUndoForAdvancedReminder:reminder before:before savedAt:savedAt undoManager:undoManager];
-    }
-    else {
-        [self _registerUndoForReminder:reminder completed:completed before:before undoManager:undoManager];
-    }
-    return YES;
-}
-
-// Undo for checking off a reminder that doesn't repeat, or for
-// unchecking one: set it back. That registers its own undo, which
-// goes on the redo stack.
-- (void)_registerUndoForReminder:(EKReminder *)reminder completed:(BOOL)completed before:(ReminderState *)before undoManager:(NSUndoManager *)undoManager {
-    NSString *identifier = reminder.calendarItemIdentifier;
-    __weak NSUndoManager *weakUndoManager = undoManager;
-    [undoManager registerUndoWithTarget:self handler:^(EventCenter *ec) {
-        EKReminder *current = [ec _reminderWithIdentifier:identifier];
-        if (current == nil || current.isCompleted != completed || !ReminderIsDue(current, before.dueDate)) {
-            NSBeep();
-            return;
-        }
-        NSError *error = nil;
-        if (![ec _setReminder:current completed:!completed completionDate:before.completionDate undoManager:weakUndoManager error:&error]) {
-            if (error != nil) [[NSAlert alertWithError:error] runModal];
-        }
-    }];
-}
-
-// Undo for checking off a repeating reminder. EventKit saved a
-// completed copy at the old due date and moved the reminder to its
-// next due date. Undo removes the copy and moves the reminder back.
-- (void)_registerUndoForAdvancedReminder:(EKReminder *)reminder before:(ReminderState *)before savedAt:(NSDate *)savedAt undoManager:(NSUndoManager *)undoManager {
-    NSString *identifier = reminder.calendarItemIdentifier;
-    NSString *title = reminder.title;
-    NSString *calendarIdentifier = reminder.calendar.calendarIdentifier;
-    BOOL hasTime;
-    NSDate *nextDueDate = DueDateForReminder(reminder, &hasTime, NULL);
-    __weak NSUndoManager *weakUndoManager = undoManager;
-
-    // Find the copy now, so it's usually known by the time the user
-    // undoes. If it isn't, undo looks for it then.
-    __block NSString *copyIdentifier = nil;
-    void (^findCopy)(void (^)(NSString *)) = ^(void (^completion)(NSString *)) {
-        [self _findCompletedCopyOfReminder:identifier title:title calendar:calendarIdentifier dueDate:before.dueDate completedSince:[savedAt dateByAddingTimeInterval:-1] completion:completion];
-    };
-    findCopy(^(NSString *found) {
-        copyIdentifier = found;
-    });
-
-    [undoManager registerUndoWithTarget:self handler:^(EventCenter *ec) {
-        // Redo: check it off again. Register it now, while undoing, so
-        // it goes on the redo stack even if the undo finishes later. If
-        // the undo fails, the reminder is still advanced, so redo beeps.
-        [weakUndoManager registerUndoWithTarget:ec handler:^(EventCenter *ec) {
-            EKReminder *current = [ec _reminderWithIdentifier:identifier];
-            if (current == nil || current.isCompleted || !ReminderIsDue(current, before.dueDate)) {
-                NSBeep();
-                return;
-            }
-            NSError *error = nil;
-            if (![ec _setReminder:current completed:YES completionDate:nil undoManager:weakUndoManager error:&error]) {
-                if (error != nil) [[NSAlert alertWithError:error] runModal];
-            }
-        }];
-        if (copyIdentifier) {
-            [ec _moveBackReminder:identifier from:nextDueDate removingCopy:copyIdentifier before:before];
-        }
-        else {
-            findCopy(^(NSString *found) {
-                copyIdentifier = found;
-                [ec _moveBackReminder:identifier from:nextDueDate removingCopy:found before:before];
-            });
-        }
-    }];
-}
-
-// Undo checking off a repeating reminder: remove its completed copy
-// and move it back from nextDueDate to its old due date, together.
-// Beep if either has changed since.
-- (void)_moveBackReminder:(NSString *)identifier from:(NSDate *)nextDueDate removingCopy:(NSString *)copyIdentifier before:(ReminderState *)before {
-    EKReminder *current = [self _reminderWithIdentifier:identifier];
-    EKReminder *copy = copyIdentifier ? [self _reminderWithIdentifier:copyIdentifier] : nil;
-    if (current == nil || current.isCompleted || !ReminderIsDue(current, nextDueDate) ||
-        copy == nil || !copy.isCompleted || !ReminderIsDue(copy, before.dueDate)) {
-        NSBeep();
-        return;
-    }
-    NSError *error = nil;
-    [before restoreReminder:current];
-    if (![_store removeReminder:copy commit:NO error:&error] ||
-        ![_store saveReminder:current commit:NO error:&error] ||
-        ![_store commit:&error]) {
-        // Discard the uncommitted changes now, so a later save can't
-        // commit them. Reset on _queueWork, which fetches with the
-        // store, and wait: _queueWork never waits on the main thread.
-        dispatch_sync(_queueWork, ^{
-            [self->_store reset];
-        });
-        [self refetchAll];
-        if (error != nil) [[NSAlert alertWithError:error] runModal];
-    }
-}
-
-// Find the completed copy EventKit saved when it checked off a
-// repeating reminder: a completed reminder in the same list, with
-// the same title and the old due date, completed since we saved.
-// Call completion on the main thread with its identifier, or nil.
-- (void)_findCompletedCopyOfReminder:(NSString *)identifier title:(NSString *)title calendar:(NSString *)calendarIdentifier dueDate:(NSDate *)dueDate completedSince:(NSDate *)completedSince completion:(void (^)(NSString *copyIdentifier))completion {
-    EKCalendar *calendar = [_store calendarWithIdentifier:calendarIdentifier];
-    if (calendar == nil) {
-        completion(nil);
-        return;
-    }
-    NSPredicate *predicate = [_store predicateForCompletedRemindersWithCompletionDateStarting:completedSince ending:nil calendars:@[calendar]];
-    [_store fetchRemindersMatchingPredicate:predicate completion:^(NSArray<EKReminder *> *reminders) {
-        NSString *found = nil;
-        for (EKReminder *r in reminders) {
-            if (![r.calendarItemIdentifier isEqualToString:identifier] && !r.hasRecurrenceRules
-                && (r.title == title || [r.title isEqualToString:title])
-                && ReminderIsDue(r, dueDate)) {
-                found = r.calendarItemIdentifier;
-                break;
-            }
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{
-            completion(found);
-        });
-    }];
-}
-
-- (EKReminder *)_reminderWithIdentifier:(NSString *)identifier {
-    EKCalendarItem *item = [_store calendarItemWithIdentifier:identifier];
-    return [item isKindOfClass:[EKReminder class]] ? (EKReminder *)item : nil;
-}
-
 // The fields of an event that undo checks to tell whether it changed
 // after Itsycal saved it. The store may normalize saved dates, so
 // times are compared to the minute (the date pickers' precision),
@@ -516,20 +283,16 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     NSSet *selectedCalendars = [NSSet setWithArray:[defaults arrayForKey:kSelectedCalendars]];
 
-    // Make an array of source titles and calendar info. Calendars
-    // first, then reminder lists if the user has granted access.
+    // Make an array of source titles and calendar info.
     NSMutableArray *sourcesAndCalendars = [NSMutableArray new];
     [self _addCalendarsForEntityType:EKEntityTypeEvent toSourcesAndCalendars:sourcesAndCalendars selectedCalendars:selectedCalendars];
-    if (self.remindersAuthorizationStatus == EKAuthorizationStatusFullAccess) {
-        [self _addCalendarsForEntityType:EKEntityTypeReminder toSourcesAndCalendars:sourcesAndCalendars selectedCalendars:selectedCalendars];
-    }
     dispatch_async(_queueIsol2, ^{
         self->_sourcesAndCalendars = [NSArray arrayWithArray:sourcesAndCalendars];
     });
 }
 
 - (void)_addCalendarsForEntityType:(EKEntityType)entityType toSourcesAndCalendars:(NSMutableArray *)sourcesAndCalendars selectedCalendars:(NSSet *)selectedCalendars {
-    // Get an array of the user's calendars (or reminder lists)
+    // Get an array of the user's calendars
     // sorted first by source title and then by calendar title.
     NSArray *calendars = [[_store calendarsForEntityType:entityType] sortedArrayUsingComparator:^NSComparisonResult(EKCalendar *cal1, EKCalendar *cal2) {
         if ([cal1.source.sourceIdentifier isEqualToString:cal2.source.sourceIdentifier]) {
@@ -540,26 +303,12 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
         }
     }];
     
-    // Some calendars (e.g. some CalDAV and Exchange ones) hold both
-    // events and reminders. List each calendar once: its checkbox
-    // shows both, since fetches go by entity type.
-    NSMutableSet *listed = [NSMutableSet new];
-    for (id obj in sourcesAndCalendars) {
-        if ([obj isKindOfClass:[CalendarInfo class]]) {
-            [listed addObject:((CalendarInfo *)obj).calendar.calendarIdentifier];
-        }
-    }
-    
     NSString *currentSourceTitle = @"";
     for (EKCalendar *calendar in calendars) {
-        if ([listed containsObject:calendar.calendarIdentifier]) continue;
         NSString *calendarSourceTitle = calendar.source.title;
         // (!) Should never hit this case, but MacOS 13 sometimes returns
         // nil for non-iCloud source titles. Use a dummy title instead.
         if (!calendar.source.title) calendarSourceTitle = @"???";
-        if (entityType == EKEntityTypeReminder) {
-            calendarSourceTitle = [NSString stringWithFormat:NSLocalizedString(@"%@ Reminders", @"Heading for a source's reminder lists in Settings, e.g. iCloud Reminders"), calendarSourceTitle];
-        }
         if (!calendar.color) {
             // Skip calendars where the color is nil.
             // This normally doesn't happen, but there are some
@@ -580,7 +329,7 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
 
 - (NSArray *)_validCalendarsForEntityMask:(EKEntityMask)entityMask
 {
-    // Valid calendars are calendars (or reminder lists) in
+    // Valid calendars are calendars in
     // _sourcesAndCalendars. They have been filtered to remove
     // calendars where the color is nil.
     // See -_fetchSourcesAndCalendars
@@ -602,15 +351,13 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
 // cached. Today may be outside the range when the calendar shows another
 // month, and the meeting indicator needs today's events. Events are
 // queried for each run of consecutive uncached dates, so cached dates
-// between runs aren't queried again; reminders are fetched once.
+// between runs aren't queried again.
 - (void)_fetchEventsWithStartDate:(MoDate)startMoDate endDate:(MoDate)endMoDate today:(MoDate)today clearCache:(BOOL)clearCache
 {
     //os_log(OS_LOG_DEFAULT, " %s", __FUNCTION__);
     if (clearCache) {
         _previouslyFetchedDates = [NSMutableIndexSet new];
         _eventsForDate = [NSMutableDictionary new];
-        _incompleteReminders = nil;
-        _completedReminders = nil;
     }
     NSMutableIndexSet *notYetFetchedDates = [NSMutableIndexSet indexSetWithIndexesInRange:NSMakeRange(startMoDate.julian, endMoDate.julian - startMoDate.julian)];
     [notYetFetchedDates addIndex:today.julian];
@@ -629,7 +376,7 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
         NSDate *end   = MakeNSDateWithDate(MakeGregorian(NSMaxRange(run)), self->_cal);
         [self _addEventsWithStartDate:start endDate:end calendars:cals toEventsForDate:eventsForDate];
     }];
-    [self _addRemindersForDates:notYetFetchedDates toEventsForDate:eventsForDate];
+    [self _addOrgEntriesForDates:notYetFetchedDates toEventsForDate:eventsForDate];
 
     // eventsForDate is a dict that maps dates to an array of EventInfo objects.
     // Sort each day's items. See CompareItemsOnDay().
@@ -709,279 +456,13 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
     }
 }
 
-// Add reminders that are due on dates (julian days), and the later
-// occurrences of repeating reminders that fall on them, to
-// eventsForDate. Also collect each incomplete reminder's current
-// occurrence (and lingering completed ones) for the agenda's Overdue
-// section. The main thread picks those due before today when it builds
-// the agenda, so the section is right after midnight too.
-- (void)_addRemindersForDates:(NSIndexSet *)dates toEventsForDate:(NSMutableDictionary *)eventsForDate
-{
-    // Expand repeating reminders once over the span of dates, then keep
-    // the occurrences that fall on one of them.
-    NSDate *spanStart = MakeNSDateWithDate(MakeGregorian(dates.firstIndex),    _cal);
-    NSDate *spanEnd   = MakeNSDateWithDate(MakeGregorian(dates.lastIndex + 1), _cal);
-    NSSet<NSString *> *lingeringIDs;
-    NSArray<EKReminder *> *reminders = [self _fetchRemindersReturningLingeringIDs:&lingeringIDs];
-    NSMutableArray<EventInfo *> *overdueCandidates = [NSMutableArray new];
-    for (EKReminder *reminder in reminders) {
-        // Only reminders with a due date belong on the calendar.
-        BOOL hasTime;
-        NSCalendar *dueCalendar;
-        NSDate *dueDate = DueDateForReminder(reminder, &hasTime, &dueCalendar);
-        if (dueDate == nil) continue;
-        if (!reminder.isCompleted || [lingeringIDs containsObject:reminder.calendarItemIdentifier]) {
-            NSDate *day = [_cal startOfDayForDate:dueDate];
-            EventInfo *info = [EventInfo new];
-            info.reminder = reminder;
-            info.date     = day;
-            info.dueDate  = hasTime ? dueDate : day;
-            info.isAllDay = !hasTime;
-            info.isInOverdueSection = YES;
-            [overdueCandidates addObject:info];
-        }
-        NSMutableArray<NSDate *> *occurrences = [NSMutableArray arrayWithObject:dueDate];
-        if (!reminder.isCompleted && reminder.hasRecurrenceRules) {
-            NSArray *later = RecurrenceDates(reminder.recurrenceRules.firstObject, dueDate, dueCalendar, spanStart, spanEnd);
-            if (later) [occurrences addObjectsFromArray:later];
-        }
-        for (NSDate *occurrence in occurrences) {
-            NSDate *date = [_cal startOfDayForDate:occurrence];
-            if (![dates containsIndex:MakeDateWithNSDate(date, _cal).julian]) {
-                continue;
-            }
-            EventInfo *info = [EventInfo new];
-            info.reminder = reminder;
-            info.date     = date;
-            info.dueDate  = hasTime ? occurrence : date;
-            info.isFutureOccurrence = occurrence != dueDate;
-            // A reminder without a time goes with the all-day events,
-            // as in Calendar.
-            info.isAllDay = !hasTime;
-            if (eventsForDate[date] == nil) {
-                eventsForDate[date] = [NSMutableArray new];
-            }
-            [eventsForDate[date] addObject:info];
-        }
-    }
-    _overdueCandidates = overdueCandidates;
-}
-
-// The reminders to show: incomplete ones, and completed ones if the user
-// shows them, or else just those still lingering after being checked
-// off. *lingeringIDs is set to the identifiers of lingering ones.
-- (NSArray<EKReminder *> *)_fetchRemindersReturningLingeringIDs:(NSSet<NSString *> **)lingeringIDs
-{
-    *lingeringIDs = [NSSet set];
-
-    // A calendar that holds events and reminders allows reminders
-    // even when the user hasn't granted reminders access.
-    if (self.remindersAuthorizationStatus != EKAuthorizationStatusFullAccess) return @[];
-
-    // Unlike events, fetch only from selected lists, since we fetch
-    // every completed reminder (see below). Selecting or unselecting
-    // a list refetches. See -updateSelectedCalendarsForIdentifier:selected:.
-    NSSet *selectedCalendars = [NSSet setWithArray:[[NSUserDefaults standardUserDefaults] arrayForKey:kSelectedCalendars]];
-    NSMutableArray *lists = [NSMutableArray new];
-    for (EKCalendar *list in [self _validCalendarsForEntityMask:EKEntityMaskReminder]) {
-        if ([selectedCalendars containsObject:list.calendarIdentifier]) {
-            [lists addObject:list];
-        }
-    }
-    if (lists.count == 0) return @[];
-
-    // Incomplete reminders and completed reminders. Fetch all the
-    // incomplete ones, once per refetch, and reuse them for the other
-    // dates the user moves to: ones due before the range are needed for
-    // repeating reminders, whose later occurrences can fall in it.
-    // EventKit can only fetch completed reminders by completion date,
-    // not due date, so fetch them all, also once per refetch. The
-    // caller filters by due date.
-    // A just-completed reminder lingers for kCompletedReminderLinger
-    // seconds (see -_completedReminderIsLingering:...), then goes: from
-    // the day lists if the user hides completed reminders, and from the
-    // Overdue section.
-    // If the user hides completed reminders, fetch only those that may
-    // linger: ones completed in the last few seconds (the store keeps
-    // completion dates to the second, and the change takes a moment to
-    // arrive, so look back further than kCompletedReminderLinger), and
-    // ones that were incomplete in the previous fetch or are lingering,
-    // whatever their completion date. (Undoing an uncheck restores the
-    // original completion date.)
-    BOOL showCompleted = [[NSUserDefaults standardUserDefaults] boolForKey:kShowCompletedReminders];
-    NSDate *now = [NSDate date];
-    if (_incompleteReminders == nil) {
-        _incompleteReminders = [self _fetchRemindersMatchingPredicate:[_store predicateForIncompleteRemindersWithDueDateStarting:nil ending:nil calendars:lists]];
-    }
-    NSMutableSet<NSString *> *incompleteIDs = [NSMutableSet new];
-    for (EKReminder *reminder in _incompleteReminders) {
-        [incompleteIDs addObject:reminder.calendarItemIdentifier];
-        // Unchecked (e.g. by undo), so it lingers
-        // again if it's checked off again.
-        [_completedRemindersFirstSeen removeObjectForKey:reminder.calendarItemIdentifier];
-    }
-    NSArray<EKReminder *> *completed;
-    if (showCompleted) {
-        if (_completedReminders == nil) {
-            _completedReminders = [self _fetchRemindersMatchingPredicate:[_store predicateForCompletedRemindersWithCompletionDateStarting:nil ending:nil calendars:lists]];
-        }
-        completed = _completedReminders;
-    }
-    else {
-        NSMutableDictionary<NSString *, EKReminder *> *byID = [NSMutableDictionary new];
-        NSDate *completedSince = [now dateByAddingTimeInterval:-(kCompletedReminderLinger + 5)];
-        for (EKReminder *reminder in [self _fetchRemindersMatchingPredicate:[_store predicateForCompletedRemindersWithCompletionDateStarting:completedSince ending:nil calendars:lists]]) {
-            byID[reminder.calendarItemIdentifier] = reminder;
-        }
-        NSMutableSet<NSString *> *maybeLingering = [NSMutableSet setWithSet:_previousIncompleteIDs ?: [NSSet set]];
-        [maybeLingering minusSet:incompleteIDs];
-        for (NSString *identifier in _completedRemindersFirstSeen) {
-            if ([now timeIntervalSinceDate:_completedRemindersFirstSeen[identifier]] < kCompletedReminderLinger) {
-                [maybeLingering addObject:identifier];
-            }
-        }
-        for (NSString *identifier in maybeLingering) {
-            if (byID[identifier]) continue;
-            EKCalendarItem *item = [_store calendarItemWithIdentifier:identifier];
-            if ([item isKindOfClass:[EKReminder class]] && ((EKReminder *)item).isCompleted &&
-                [selectedCalendars containsObject:item.calendar.calendarIdentifier]) {
-                byID[identifier] = (EKReminder *)item;
-            }
-        }
-        completed = byID.allValues;
-    }
-
-    NSDate *nextExpiry = nil;
-    NSMutableSet<NSString *> *lingering = [NSMutableSet new];
-    NSMutableArray<EKReminder *> *reminders = [NSMutableArray arrayWithArray:_incompleteReminders];
-    for (EKReminder *reminder in completed) {
-        BOOL isLingering = [self _completedReminderIsLingering:reminder now:now nextExpiry:&nextExpiry];
-        if (isLingering) [lingering addObject:reminder.calendarItemIdentifier];
-        if (showCompleted || isLingering) [reminders addObject:reminder];
-    }
-    _previousIncompleteIDs = incompleteIDs;
-    *lingeringIDs = lingering;
-
-    // Forget reminders that stopped lingering an hour ago. Keep them that
-    // long so one isn't taken as newly completed again, e.g. because its
-    // completion date is in the future (set by a device whose clock runs
-    // fast).
-    for (NSString *identifier in _completedRemindersFirstSeen.allKeys) {
-        if ([now timeIntervalSinceDate:_completedRemindersFirstSeen[identifier]] > 60 * 60) {
-            [_completedRemindersFirstSeen removeObjectForKey:identifier];
-        }
-    }
-    [self _scheduleLingerEnd:nextExpiry];
-    return reminders;
-}
-
-// Is a completed reminder lingering? It lingers for
-// kCompletedReminderLinger seconds from when Itsycal first sees it
-// completed, if that's right after it was checked off (here or
-// elsewhere): Itsycal saw it incomplete in the previous fetch, or it
-// was completed a moment ago (e.g. the completed copy EventKit saves
-// when a repeating reminder is checked off, which was never
-// incomplete). Records when it was first seen, and lowers *nextExpiry
-// to when it stops lingering.
-- (BOOL)_completedReminderIsLingering:(EKReminder *)reminder now:(NSDate *)now nextExpiry:(NSDate **)nextExpiry
-{
-    NSString *identifier = reminder.calendarItemIdentifier;
-    NSDate *firstSeen = _completedRemindersFirstSeen[identifier];
-    if (firstSeen == nil) {
-        NSDate *completionDate = reminder.completionDate;
-        BOOL wasIncomplete = [_previousIncompleteIDs containsObject:identifier];
-        BOOL justCompleted = completionDate && fabs([completionDate timeIntervalSinceDate:now]) <= kCompletedReminderLinger + 5;
-        if (!wasIncomplete && !justCompleted) return NO;
-        firstSeen = now;
-        _completedRemindersFirstSeen[identifier] = now;
-    }
-    NSDate *expiry = [firstSeen dateByAddingTimeInterval:kCompletedReminderLinger];
-    if ([expiry compare:now] != NSOrderedDescending) return NO;
-    if (*nextExpiry == nil || [expiry compare:*nextExpiry] == NSOrderedAscending) {
-        *nextExpiry = expiry;
-    }
-    return YES;
-}
-
-// When the next lingering reminder should go, remove it: refetch if
-// the user hides completed reminders, since the day lists change. If
-// they're shown, only the Overdue section changes, so don't refetch
-// (and refetch every completed reminder): just drop it from there.
-// Keep only the latest scheduled time. Fetches can come in bursts (a
-// save posts several store-change notifications), and the latest one
-// knows the earliest expiry that's still pending.
-- (void)_scheduleLingerEnd:(NSDate *)expiry
-{
-    if (expiry == nil) return;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        NSUInteger generation = ++self->_lingerRefetchGeneration;
-        NSTimeInterval delay = MAX(expiry.timeIntervalSinceNow, 0) + 0.05;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (generation != self->_lingerRefetchGeneration) return;
-            if ([[NSUserDefaults standardUserDefaults] boolForKey:kShowCompletedReminders]) {
-                dispatch_async(self->_queueWork, ^{
-                    [self _dropExpiredOverdueCandidates];
-                });
-            }
-            else {
-                [self refetchAll];
-            }
-        });
-    });
-}
-
-- (void)_dropExpiredOverdueCandidates
-{
-    NSDate *now = [NSDate date];
-    NSDate *nextExpiry = nil;
-    NSMutableArray<EventInfo *> *kept = [NSMutableArray new];
-    for (EventInfo *info in _overdueCandidates) {
-        if (info.reminder.isCompleted) {
-            NSDate *firstSeen = _completedRemindersFirstSeen[info.reminder.calendarItemIdentifier];
-            NSDate *expiry = [firstSeen dateByAddingTimeInterval:kCompletedReminderLinger];
-            if (firstSeen == nil || [expiry compare:now] != NSOrderedDescending) continue;
-            if (nextExpiry == nil || [expiry compare:nextExpiry] == NSOrderedAscending) nextExpiry = expiry;
-        }
-        [kept addObject:info];
-    }
-    _overdueCandidates = kept;
-    [self _scheduleLingerEnd:nextExpiry];
-    [self _filterEvents];
-}
-
-- (NSArray<EKReminder *> *)_fetchRemindersMatchingPredicate:(NSPredicate *)predicate
-{
-    // We're on _queueWork, which can wait. EventKit calls
-    // completion on a queue of its own.
-    __block NSArray<EKReminder *> *reminders = @[];
-    dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
-    [_store fetchRemindersMatchingPredicate:predicate completion:^(NSArray<EKReminder *> *fetched) {
-        if (fetched) reminders = fetched;
-        dispatch_semaphore_signal(semaphore);
-    }];
-    dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
-    return reminders;
-}
-
 - (void)_filterEvents {
     //os_log(OS_LOG_DEFAULT, " %s", __FUNCTION__);
     NSMutableDictionary *filteredEventsForDate = [NSMutableDictionary new];
     NSArray *selectedCalendars = [[NSUserDefaults standardUserDefaults] arrayForKey:kSelectedCalendars];
-    // Overdue candidates, most recent day first, then in the same order
-    // as a day's items.
-    NSMutableArray *filteredOverdueCandidates = [NSMutableArray new];
-    for (EventInfo *info in _overdueCandidates) {
-        if ([selectedCalendars containsObject:info.item.calendar.calendarIdentifier]) {
-            [filteredOverdueCandidates addObject:info];
-        }
-    }
-    [filteredOverdueCandidates sortUsingComparator:^NSComparisonResult(EventInfo *e1, EventInfo *e2) {
-        NSComparisonResult result = [e2.date compare:e1.date];
-        return result != NSOrderedSame ? result : CompareItemsOnDay(e1, e2);
-    }];
     for (NSDate *date in _eventsForDate) {
         for (EventInfo *info in _eventsForDate[date]) {
-            if ([selectedCalendars containsObject:info.item.calendar.calendarIdentifier]) {
+            if (info.orgEntry || [selectedCalendars containsObject:info.item.calendar.calendarIdentifier]) {
                 if (filteredEventsForDate[date] == nil) {
                     filteredEventsForDate[date] = [NSMutableArray new];
                 }
@@ -1005,11 +486,233 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
     // reads it back via -filteredEventsForDate.
     dispatch_async(_queueIsol, ^{
         self->_filteredEventsForDate = [filteredEventsForDate copy];
-        self->_filteredOverdueCandidates = [filteredOverdueCandidates copy];
         dispatch_async(dispatch_get_main_queue(), ^{
             [self.delegate eventCenterEventsChanged];
         });
     });
+}
+
+#pragma mark - Org (emacal)
+
+static NSString *OrgPref(NSString *key, NSString *fallback)
+{
+    NSString *value = [[NSUserDefaults standardUserDefaults] stringForKey:key];
+    return (value.length ? value : fallback).stringByExpandingTildeInPath;
+}
+
+NSString *OrgEmacsPath(void)
+{
+    NSString *pref = [[NSUserDefaults standardUserDefaults] stringForKey:@"EmacalEmacsPath"];
+    if (pref.length) return pref.stringByExpandingTildeInPath;
+    for (NSString *path in @[@"/opt/homebrew/bin/emacs", @"/usr/local/bin/emacs",
+                             @"/Applications/Emacs.app/Contents/MacOS/Emacs", @"/run/current-system/sw/bin/emacs"]) {
+        if ([NSFileManager.defaultManager isExecutableFileAtPath:path]) return path;
+    }
+    return nil;
+}
+
+static NSString *OrgDirectory(void)    { return OrgPref(kOrgDirectory, @"~/org"); }
+static NSString *OrgExportScript(void) { return OrgPref(@"EmacalExportScript", [NSBundle.mainBundle pathForResource:@"emacal-export" ofType:@"el"]); }
+
+static NSString *OrgCachePath(void)
+{
+    NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+    NSURL *dir = [support URLByAppendingPathComponent:@"emacal" isDirectory:YES];
+    [NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:NULL];
+    return [dir URLByAppendingPathComponent:@"agenda.json"].path;
+}
+
+static void OrgDirectoryChanged(ConstFSEventStreamRef stream, void *context, size_t count, void *paths, const FSEventStreamEventFlags flags[], const FSEventStreamEventId ids[])
+{
+    [(__bridge EventCenter *)context performSelector:@selector(_exportOrg)];
+}
+
+- (void)_startOrgSource
+{
+    _orgQueue = dispatch_queue_create("com.mowglii.Itsycal.orgQueue", DISPATCH_QUEUE_SERIAL);
+    _orgCalendar = [EKCalendar calendarForEntityType:EKEntityTypeEvent eventStore:_store];
+    _orgCalendar.title = @"Org";
+    _orgCalendar.color = [NSColor colorWithSRGBRed:0xF4/255.0 green:0xAF/255.0 blue:0xC4/255.0 alpha:1];
+
+    dispatch_async(_orgQueue, ^{
+        [self _loadOrgEntriesFromPath:OrgCachePath()];
+    });
+    [self _watchOrgDirectory];
+    [NSUserDefaults.standardUserDefaults addObserver:self forKeyPath:kOrgDirectory options:0 context:NULL];
+
+    // Habits move to the new day, and edits made while the Mac slept
+    // or on another device may not raise file events.
+    __weak __typeof(self) weakSelf = self;
+    [[NSNotificationCenter defaultCenter] addObserverForName:NSCalendarDayChangedNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+        [weakSelf _exportOrg];
+    }];
+    _orgTimer = [NSTimer scheduledTimerWithTimeInterval:600 repeats:YES block:^(NSTimer *timer) {
+        [weakSelf _exportOrg];
+    }];
+}
+
+- (void)_stopOrgStream
+{
+    if (_orgStream) {
+        FSEventStreamStop(_orgStream);
+        FSEventStreamInvalidate(_orgStream);
+        FSEventStreamRelease(_orgStream);
+        _orgStream = NULL;
+    }
+}
+
+- (void)_watchOrgDirectory
+{
+    [self _stopOrgStream];
+    [self _exportOrg];
+    // 1s latency coalesces the burst of events from a single save.
+    FSEventStreamContext context = {0, (__bridge void *)self, NULL, NULL, NULL};
+    _orgStream = FSEventStreamCreate(NULL, OrgDirectoryChanged, &context, (__bridge CFArrayRef)@[OrgDirectory()], kFSEventStreamEventIdSinceNow, 1.0, kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer);
+    if (_orgStream) {
+        FSEventStreamSetDispatchQueue(_orgStream, dispatch_get_main_queue());
+        FSEventStreamStart(_orgStream);
+    }
+}
+
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context
+{
+    if ([keyPath isEqualToString:kOrgDirectory]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self _watchOrgDirectory]; });
+    }
+}
+
+// Main thread only, so the flags need no lock. Requests made while an
+// export runs collapse into one more export when it finishes.
+- (void)_exportOrg
+{
+    if (_orgExportRunning) {
+        _orgExportPending = YES;
+        return;
+    }
+    _orgExportRunning = YES;
+    dispatch_async(_orgQueue, ^{
+        [self _runOrgExport];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self->_orgExportRunning = NO;
+            if (self->_orgExportPending) {
+                self->_orgExportPending = NO;
+                [self _exportOrg];
+            }
+        });
+    });
+}
+
+// Runs on _orgQueue. Blocks it until emacs exits, so exports never overlap.
+- (void)_runOrgExport
+{
+    NSString *emacs = OrgEmacsPath();
+    NSString *script = OrgExportScript();
+    if (!emacs || ![NSFileManager.defaultManager fileExistsAtPath:script]) {
+        os_log_error(OS_LOG_DEFAULT, "emacal: emacs (%{public}@) or export script (%{public}@) not found", emacs, script);
+        return;
+    }
+    NSString *out = OrgCachePath();
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:emacs];
+    task.arguments = @[@"-Q", @"--batch", @"-l", script, out];
+    NSMutableDictionary *env = [NSProcessInfo.processInfo.environment mutableCopy];
+    env[@"EMACAL_ORG_DIRECTORY"] = OrgDirectory();
+    task.environment = env;
+    task.standardInput = [NSFileHandle fileHandleWithNullDevice];
+    task.standardOutput = [NSFileHandle fileHandleWithNullDevice];
+    NSPipe *err = [NSPipe pipe];
+    task.standardError = err;
+    NSError *error;
+    if (![task launchAndReturnError:&error]) {
+        os_log_error(OS_LOG_DEFAULT, "emacal: can't launch emacs: %{public}@", error);
+        return;
+    }
+    NSData *errData = [err.fileHandleForReading readDataToEndOfFile];
+    [task waitUntilExit];
+    if (task.terminationStatus != 0) {
+        os_log_error(OS_LOG_DEFAULT, "emacal: export failed (%d): %{public}@", task.terminationStatus, [[NSString alloc] initWithData:errData encoding:NSUTF8StringEncoding]);
+        return;
+    }
+    [self _loadOrgEntriesFromPath:out];
+}
+
+- (void)_loadOrgEntriesFromPath:(NSString *)path
+{
+    NSData *data = [NSData dataWithContentsOfFile:path];
+    if (!data) return;
+    NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+    NSArray *entries = [json isKindOfClass:[NSDictionary class]] ? json[@"entries"] : nil;
+    if (![entries isKindOfClass:[NSArray class]]) return;
+
+    NSMutableDictionary<NSNumber *, NSMutableArray *> *byJulian = [NSMutableDictionary new];
+    for (NSDictionary *entry in entries) {
+        NSArray *ymd = [entry[@"date"] componentsSeparatedByString:@"-"];
+        if (ymd.count != 3) continue;
+        MoDate date = MakeDate([ymd[0] integerValue], [ymd[1] integerValue] - 1, [ymd[2] integerValue]);
+        NSNumber *key = @(date.julian);
+        if (!byJulian[key]) byJulian[key] = [NSMutableArray new];
+        [byJulian[key] addObject:entry];
+    }
+    NSArray *todos = [json[@"todos"] isKindOfClass:[NSArray class]] ? json[@"todos"] : @[];
+    dispatch_async(_queueWork, ^{
+        self->_orgEntriesByJulian = byJulian;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self->_orgTodos = todos;
+            [self refetchAll];
+        });
+    });
+}
+
+static NSString *OrgTitle(NSDictionary *entry)
+{
+    NSString *title = [entry[@"title"] isKindOfClass:[NSString class]] ? entry[@"title"] : @"";
+    NSString *todo  = [entry[@"todo"] isKindOfClass:[NSString class]] ? entry[@"todo"] : nil;
+    NSString *priority = [entry[@"priority"] isKindOfClass:[NSString class]] ? entry[@"priority"] : nil;
+    if (priority) title = [NSString stringWithFormat:@"[#%@] %@", priority, title];
+    if (todo) title = [NSString stringWithFormat:@"%@ %@", todo, title];
+    if ([entry[@"type"] isEqual:@"deadline"]) title = [title stringByAppendingFormat:@" (%@)", NSLocalizedString(@"deadline", @"Suffix for an Org DEADLINE entry")];
+    return title;
+}
+
+- (void)_addOrgEntriesForDates:(NSIndexSet *)dates toEventsForDate:(NSMutableDictionary *)eventsForDate
+{
+    [dates enumerateIndexesUsingBlock:^(NSUInteger julian, BOOL *stop) {
+        NSArray *entries = self->_orgEntriesByJulian[@(julian)];
+        if (entries.count == 0) return;
+        NSDate *day = MakeNSDateWithDate(MakeGregorian(julian), self->_cal);
+        NSDate *nextDay = [self->_cal dateByAddingUnit:NSCalendarUnitDay value:1 toDate:day options:0];
+        for (NSDictionary *entry in entries) {
+            EKEvent *event = [EKEvent eventWithEventStore:self->_store];
+            event.calendar = self->_orgCalendar;
+            event.title = OrgTitle(entry);
+            NSString *time = [entry[@"time"] isKindOfClass:[NSString class]] ? entry[@"time"] : nil;
+            NSArray *hm = [time componentsSeparatedByString:@":"];
+            if (hm.count == 2) {
+                event.allDay = NO;
+                event.startDate = [self->_cal dateBySettingHour:[hm[0] integerValue] minute:[hm[1] integerValue] second:0 ofDate:day options:0];
+                event.endDate = event.startDate;
+            }
+            else {
+                event.allDay = YES;
+                event.startDate = day;
+                event.endDate = [nextDay dateByAddingTimeInterval:-1];
+            }
+            NSMutableArray *notes = [NSMutableArray new];
+            if ([entry[@"category"] isKindOfClass:[NSString class]]) [notes addObject:entry[@"category"]];
+            if ([entry[@"file"] isKindOfClass:[NSString class]]) [notes addObject:[entry[@"file"] lastPathComponent]];
+            NSString *source = [notes componentsJoinedByString:@" · "];
+            NSString *body = [entry[@"body"] isKindOfClass:[NSString class]] ? entry[@"body"] : nil;
+            event.notes = body.length > 0 ? [NSString stringWithFormat:@"%@\n\n%@", body, source] : source;
+
+            EventInfo *info = [EventInfo new];
+            info.event = event;
+            info.orgEntry = entry;
+            info.date = day;
+            info.isAllDay = event.allDay;
+            if (eventsForDate[day] == nil) eventsForDate[day] = [NSMutableArray new];
+            [eventsForDate[day] addObject:info];
+        }
+    }];
 }
 
 @end
@@ -1018,28 +721,15 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
 // Sorting
 // =========================================================================
 
-// A completed reminder after an incomplete item.
-static NSComparisonResult CompletedLast(EventInfo *e1, EventInfo *e2)
-{
-    BOOL c1 = e1.reminder.isCompleted, c2 = e2.reminder.isCompleted;
-    if (c1 == c2) return NSOrderedSame;
-    return c1 ? NSOrderedDescending : NSOrderedAscending;
-}
-
 // The order of items on the same day: all-day items first, then by
 // start time. All-day events are sorted by calendar title with real
-// all-day events before spanning all-day events. Reminders without a
-// time sort like real all-day events, and reminders with a time sort
-// by their due date.
-// As in Calendar, a completed reminder goes after the incomplete items at
-// the same time (or among the all-day items), but never after a later item.
+// all-day events before spanning all-day events.
 // Remaining ties go by title, so the order doesn't change between fetches.
 static NSComparisonResult CompareItemsOnDay(EventInfo *e1, EventInfo *e2)
 {
     NSComparisonResult result;
     if (e1.isRealAllDay && e2.isRealAllDay) {
-        result = CompletedLast(e1, e2);
-        if (result == NSOrderedSame) result = [e1.item.calendar.title compare:e2.item.calendar.title];
+        result = [e1.item.calendar.title compare:e2.item.calendar.title];
     }
     else if (e1.isRealAllDay && !e2.isRealAllDay) { return NSOrderedAscending; }
     else if (!e1.isRealAllDay && e2.isRealAllDay) { return NSOrderedDescending; }
@@ -1048,116 +738,9 @@ static NSComparisonResult CompareItemsOnDay(EventInfo *e1, EventInfo *e2)
     else if (e2.isAllDay) { return NSOrderedDescending; }
     else {
         result = [e1.startDate compare:e2.startDate];
-        if (result == NSOrderedSame) result = CompletedLast(e1, e2);
     }
     return result != NSOrderedSame ? result : [e1.item.title ?: @"" localizedStandardCompare:e2.item.title ?: @""];
 }
-
-// =========================================================================
-// Reminders
-// =========================================================================
-
-// Return the date a reminder is due. A reminder may be due on a
-// day without a time. Then *hasTime is NO, and the date is the
-// start of that day in the local time zone, like an all-day event.
-// If calendar isn't NULL, set it to the calendar the due date is in,
-// for expanding a repeating reminder's later occurrences.
-static NSDate *DueDateForReminder(EKReminder *reminder, BOOL *hasTime, NSCalendar **calendar)
-{
-    *hasTime = NO;
-    if (reminder.dueDateComponents == nil) return nil;
-    NSDateComponents *components = [reminder.dueDateComponents copy];
-    *hasTime = components.hour != NSDateComponentUndefined;
-    // The components carry their own calendar (usually Gregorian),
-    // which may differ from the user's. A time is in the components'
-    // time zone, if any. A day without a time is in the local one.
-    NSCalendar *dueCalendar = [components.calendar ?: [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian] copy];
-    dueCalendar.timeZone = (*hasTime && components.timeZone) ? components.timeZone : [NSTimeZone localTimeZone];
-    if (calendar) *calendar = dueCalendar;
-    components.calendar = nil;
-    components.timeZone = nil;
-    return [dueCalendar dateFromComponents:components];
-}
-
-// Is reminder due at dueDate (which may be nil, for no due date)?
-BOOL ReminderIsDue(EKReminder *reminder, NSDate *dueDate)
-{
-    BOOL hasTime;
-    NSDate *date = DueDateForReminder(reminder, &hasTime, NULL);
-    return date == dueDate || [date isEqualToDate:dueDate];
-}
-
-@implementation ReminderState
-
-+ (instancetype)stateOfReminder:(EKReminder *)reminder
-{
-    ReminderState *state = [ReminderState new];
-    BOOL hasTime;
-    state.dueDateComponents   = [reminder.dueDateComponents copy];
-    state.startDateComponents = [reminder.startDateComponents copy];
-    state.dueDate             = DueDateForReminder(reminder, &hasTime, NULL);
-    state.completionDate      = reminder.completionDate;
-    state.alarmValues         = AlarmValuesOfReminder(reminder);
-    state.occurrenceCount     = reminder.recurrenceRules.firstObject.recurrenceEnd.occurrenceCount;
-    return state;
-}
-
-- (void)restoreReminder:(EKReminder *)reminder
-{
-    reminder.startDateComponents = self.startDateComponents;
-    reminder.dueDateComponents   = self.dueDateComponents;
-    // Put back the remaining count, which EventKit lowered. Otherwise
-    // each check-off and undo would lose an occurrence. It must be a new
-    // rule: EventKit doesn't save a changed end on a copy of the old one.
-    // (The rule's first day of the week can't be set; it's only not the
-    // default if another app set it.) Only for a single rule, which is
-    // all Reminders makes, so another app's extra rules aren't lost.
-    EKRecurrenceRule *rule = reminder.recurrenceRules.firstObject;
-    if (reminder.recurrenceRules.count == 1 && self.occurrenceCount > 0 &&
-        rule.recurrenceEnd.occurrenceCount != self.occurrenceCount) {
-        EKRecurrenceEnd *end = [EKRecurrenceEnd recurrenceEndWithOccurrenceCount:self.occurrenceCount];
-        reminder.recurrenceRules = @[[[EKRecurrenceRule alloc] initRecurrenceWithFrequency:rule.frequency interval:rule.interval daysOfTheWeek:rule.daysOfTheWeek daysOfTheMonth:rule.daysOfTheMonth monthsOfTheYear:rule.monthsOfTheYear weeksOfTheYear:rule.weeksOfTheYear daysOfTheYear:rule.daysOfTheYear setPositions:rule.setPositions end:end]];
-    }
-    // Rebuild the alarms only if they changed, so alarms we don't
-    // need to touch keep everything about them. The store may return
-    // them in a different order, so ignore order.
-    NSArray *currentValues = AlarmValuesOfReminder(reminder);
-    if (self.alarmValues == nil ||
-        (currentValues && [[NSCountedSet setWithArray:currentValues] isEqual:[NSCountedSet setWithArray:self.alarmValues]])) {
-        return;
-    }
-    for (EKAlarm *alarm in reminder.alarms) {
-        [reminder removeAlarm:alarm];
-    }
-    for (NSDictionary *value in self.alarmValues) {
-        EKAlarm *alarm = value[@"absoluteDate"]
-            ? [EKAlarm alarmWithAbsoluteDate:value[@"absoluteDate"]]
-            : [EKAlarm alarmWithRelativeOffset:[value[@"relativeOffset"] doubleValue]];
-        alarm.emailAddress = value[@"emailAddress"];
-        alarm.soundName    = value[@"soundName"];
-        [reminder addAlarm:alarm];
-    }
-}
-
-// Each alarm's time and action as a dictionary, or nil if the
-// reminder has an alarm that can't be copied (e.g. location).
-// An alarm's type follows from its emailAddress and soundName.
-static NSArray<NSDictionary *> *AlarmValuesOfReminder(EKReminder *reminder)
-{
-    NSMutableArray *values = [NSMutableArray new];
-    for (EKAlarm *alarm in reminder.alarms) {
-        if (alarm.structuredLocation != nil) return nil;
-        NSMutableDictionary *value = [NSMutableDictionary new];
-        if (alarm.absoluteDate) value[@"absoluteDate"] = alarm.absoluteDate;
-        else value[@"relativeOffset"] = @(alarm.relativeOffset);
-        if (alarm.emailAddress) value[@"emailAddress"] = alarm.emailAddress;
-        if (alarm.soundName) value[@"soundName"] = alarm.soundName;
-        [values addObject:value];
-    }
-    return values;
-}
-
-@end
 
 // =========================================================================
 // Undo

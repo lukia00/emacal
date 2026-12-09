@@ -5,6 +5,7 @@
 
 #import "AgendaPopoverVC.h"
 #import "EventCenter.h"
+#import "Itsycal.h"
 #import "MoThemeView.h"
 #import "MoUtils.h"
 #import "MoVFLHelper.h"
@@ -42,7 +43,7 @@ static NSImage *CalendarDotImage(NSColor *color)
     CGFloat side = SizePref.agendaDotWidth;
     return [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO drawingHandler:^BOOL(NSRect rect) {
         [(color ?: NSColor.secondaryLabelColor) setFill];
-        [[NSBezierPath bezierPathWithOvalInRect:rect] fill];
+        NSRectFill(NSIntegralRect(rect));
         return YES;
     }];
 }
@@ -136,6 +137,50 @@ static NSImage *CalendarDotImage(NSColor *color)
 #pragma mark -
 #pragma mark AgendaPopoverTextView
 
+// The org file link in an org entry's notes carries the entry's line here.
+static NSString * const kOrgLineAttributeName = @"EmacalOrgLine";
+
+// Opens the file with the app chosen in Settings: the default app for
+// .org files, or tty Emacs at the line in a new Terminal or Ghostty tab.
+// The tab runs the user's own shell first, so Emacs gets its usual
+// environment, and exec closes the tab when Emacs quits.
+static void OpenOrgFile(NSString *path, NSInteger line)
+{
+    NSInteger openWith = [NSUserDefaults.standardUserDefaults integerForKey:kOrgOpenWith];
+    if (openWith != 1 && openWith != 2) {
+        [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:path]];
+        return;
+    }
+    static NSString *terminal =
+        @"on run argv\n"
+        @"  set cmd to \"exec \" & quoted form of item 3 of argv & \" -nw \" & item 2 of argv & \" \" & quoted form of item 1 of argv\n"
+        @"  tell application \"Terminal\"\n"
+        @"    do script cmd\n"
+        @"    activate\n"
+        @"  end tell\n"
+        @"end run";
+    static NSString *ghostty =
+        @"on run argv\n"
+        @"  set cmd to \"exec \" & quoted form of item 3 of argv & \" -nw \" & item 2 of argv & \" \" & quoted form of item 1 of argv & linefeed\n"
+        @"  tell application \"Ghostty\"\n"
+        @"    set cfg to new surface configuration\n"
+        @"    set initial input of cfg to cmd\n"
+        @"    if (count of windows) > 0 then\n"
+        @"      new tab in front window with configuration cfg\n"
+        @"    else\n"
+        @"      new window with configuration cfg\n"
+        @"    end if\n"
+        @"    activate\n"
+        @"  end tell\n"
+        @"end run";
+    NSString *position = line > 0 ? [NSString stringWithFormat:@"+%ld", (long)line] : @"";
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/osascript"];
+    task.arguments = @[@"-e", openWith == 2 ? ghostty : terminal, path, position, OrgEmacsPath() ?: @"emacs"];
+    task.standardOutput = [NSFileHandle fileHandleWithNullDevice];
+    [task launchAndReturnError:NULL];
+}
+
 // =========================================================================
 // AgendaPopoverTextView
 // =========================================================================
@@ -150,6 +195,16 @@ static NSImage *CalendarDotImage(NSColor *color)
 @end
 
 @implementation AgendaPopoverTextView
+
+- (void)clickedOnLink:(id)link atIndex:(NSUInteger)charIndex
+{
+    NSNumber *line = [self.textStorage attribute:kOrgLineAttributeName atIndex:charIndex effectiveRange:NULL];
+    if (line && [link isKindOfClass:[NSURL class]] && [link isFileURL]) {
+        OpenOrgFile([link path], line.integerValue);
+        return;
+    }
+    [super clickedOnLink:link atIndex:charIndex];
+}
 
 - (instancetype)init
 {
@@ -294,7 +349,7 @@ static NSImage *CalendarDotImage(NSColor *color)
         _meetingRow.alignment = NSLayoutAttributeCenterY;
         _meetingRow.spacing = 7;
 
-        // The calendar (or a reminder's list): its color as a dot and
+        // The calendar: its color as a dot and
         // its name, like Calendar.
         _calendarDot = [NSImageView new];
         _calendarDot.accessibilityElement = NO;
@@ -439,8 +494,8 @@ static NSImage *CalendarDotImage(NSColor *color)
     }
 
     CGFloat fontSize = SizePref.fontSize;
-    NSFont *font = [NSFont systemFontOfSize:fontSize];
-    _title.font = [NSFont systemFontOfSize:fontSize weight:NSFontWeightSemibold];
+    NSFont *font = RetroFont(fontSize, NO);
+    _title.font = RetroFont(fontSize, YES);
     _duration.font = font;
     _recurrence.font = font;
     _meetingHost.font = font;
@@ -459,9 +514,6 @@ static NSImage *CalendarDotImage(NSColor *color)
     NSString *duration = @"";
     NSString *recurrence = @"";
 
-    // info.item is the event or the reminder. Only events have
-    // attendees and can be deleted here. A reminder has just a
-    // due date, which may have no time, like an all-day event.
     EKCalendarItem *item = info.item;
     BOOL isAllDay = info.isRealAllDay;
     NSDate *startDate = info.startDate;
@@ -471,6 +523,7 @@ static NSImage *CalendarDotImage(NSColor *color)
         if (item.title) title = item.title;
     }
     NSAttributedString *notes = [self notesTextOfItem:item];
+    notes = [self notes:notes linkingOrgFileOf:info.orgEntry];
 
     // Hide the rows with nothing to show, then the sections with
     // no rows showing. The title and duration always show.
@@ -494,7 +547,7 @@ static NSImage *CalendarDotImage(NSColor *color)
     [self setBodyWidth:kTextWidth];
 
     // Hide delete button IF event doesn't allow modification.
-    _btnDelete.hidden = !info.event.calendar.allowsContentModifications;
+    _btnDelete.hidden = info.orgEntry || !info.event.calendar.allowsContentModifications;
 
     duration = DateRangeString(startDate, endDate, isAllDay);
     // If the event is not All-day and the start and end dates are
@@ -629,13 +682,13 @@ static NSImage *CalendarDotImage(NSColor *color)
             participantLabel.selectable = YES;
             participantLabel.lineBreakMode = NSLineBreakByTruncatingTail;
             participantLabel.textColor = Theme.agendaEventTextColor;
-            participantLabel.font = [NSFont systemFontOfSize:SizePref.fontSize];
+            participantLabel.font = RetroFont(SizePref.fontSize, NO);
             [participantLabel setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
 
             // Organizer icon uses system font, CANNOT compress.
             NSTextField *organizerLabel = [NSTextField labelWithString:orgIcon];
             organizerLabel.textColor = Theme.agendaEventTextColor;
-            organizerLabel.font = [NSFont systemFontOfSize:SizePref.fontSize];
+            organizerLabel.font = RetroFont(SizePref.fontSize, NO);
             [organizerLabel setContentCompressionResistancePriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
 
             // Horizontally stack status icon, participant, organizer indicator.
@@ -651,7 +704,7 @@ static NSImage *CalendarDotImage(NSColor *color)
             NSString *count = [NSNumberFormatter localizedStringFromNumber:@(sortedParticipants.count - shownParticipants.count) numberStyle:NSNumberFormatterDecimalStyle];
             NSTextField *moreLabel = [NSTextField labelWithString:[NSString stringWithFormat:NSLocalizedString(@"%@ more", @"Last line of a long list of invitees in the event popover: the number of invitees not shown, e.g. 1,650 more"), count]];
             moreLabel.textColor = Theme.agendaEventDateTextColor;
-            moreLabel.font = [NSFont systemFontOfSize:SizePref.fontSize];
+            moreLabel.font = RetroFont(SizePref.fontSize, NO);
             [attendeesArray addObject:moreLabel];
         }
         // Vertically stack attendees.
@@ -693,6 +746,21 @@ static NSImage *CalendarDotImage(NSColor *color)
     // Open the meeting in its app if it's installed, like the
     // agenda's video button.
     if (_meetingURL) [NSWorkspace.sharedWorkspace openURL:AppLinkForMeetingURL(_meetingURL)];
+}
+
+// Org notes end with "category · file.org". The link detector reads
+// file.org as a web address; link it to the file instead.
+- (NSAttributedString *)notes:(NSAttributedString *)notes linkingOrgFileOf:(NSDictionary *)entry
+{
+    NSString *file = [entry[@"file"] isKindOfClass:[NSString class]] ? entry[@"file"] : nil;
+    if (!notes || !file) return notes;
+    NSRange range = [notes.string rangeOfString:file.lastPathComponent options:NSBackwardsSearch];
+    if (range.location == NSNotFound) return notes;
+    NSMutableAttributedString *text = [notes mutableCopy];
+    [text addAttribute:NSLinkAttributeName value:[NSURL fileURLWithPath:file] range:range];
+    NSNumber *line = [entry[@"line"] isKindOfClass:[NSNumber class]] ? entry[@"line"] : @0;
+    [text addAttribute:kOrgLineAttributeName value:line range:range];
+    return text;
 }
 
 // The item's notes as text to show, or nil if there's nothing to show.
@@ -737,7 +805,7 @@ static NSImage *CalendarDotImage(NSColor *color)
         attrString = [[NSMutableAttributedString alloc] initWithString:string];
     }
 
-    [attrString addAttribute:NSFontAttributeName value:[NSFont systemFontOfSize:SizePref.fontSize] range:NSMakeRange(0, attrString.length)];
+    [attrString addAttribute:NSFontAttributeName value:RetroFont(SizePref.fontSize, NO) range:NSMakeRange(0, attrString.length)];
     [attrString addAttribute:NSForegroundColorAttributeName value:Theme.agendaEventTextColor range:NSMakeRange(0, attrString.length)];
     [_messageLinksRegex enumerateMatchesInString:attrString.string options:kNilOptions range:NSMakeRange(0, attrString.length) usingBlock:^(NSTextCheckingResult *result, NSMatchingFlags flags, BOOL *stop) {
         NSString *link = [attrString.string substringWithRange:result.range];

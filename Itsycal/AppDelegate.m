@@ -14,7 +14,6 @@
 #import "Sizer.h"
 #import "MoUtils.h"
 #import "MASShortcut/Shortcut.h"
-#import "Sparkle/SUUpdater.h"
 
 @implementation AppDelegate
 {
@@ -45,10 +44,7 @@
         kShowLocation:         @(NO),
         kSizePreference:       @0, // Small=0, Medium=1, Large=2
         kShowDaysWithNoEventsInAgenda: @(NO),
-        kShowCompletedReminders: @(YES), // Calendar's default
-        kShowOverdueReminders: @(YES),
-        kOverdueSectionExpanded: @(NO),
-        kDoNotDrawOutlineAroundCurrentMonth: @(NO),
+        kDoNotDrawOutlineAroundCurrentMonth: @(YES),
         kShowMeetingIndicator: @(NO),
         kBaselineOffset:       @0,  // Clamped to -2.0...2.0
         kEnableMeetingButtonIndefinitely: @(NO),
@@ -56,10 +52,23 @@
         kAllowOutsideApplicationsFolder: @(NO),
         kDoNotCheckLoginItemStatus: @(NO),
         kWindowPosition:       @(WindowPositionBelowMenuBarIcon),
+        kOrgDirectory:         @"~/org",
+        kMenubarTextColor:     @"",
+        kOrgOpenWith:          @0,
         // Disable AppKit's scroll edge effect (macOS 27), which draws a
         // hairline under the floating date header in the agenda.
         @"NSScrollPocketEnabled": @(NO),
     }];
+    // Set once rather than registered, so clearing the field in Settings
+    // leaves the menu bar without text instead of bringing this back.
+    if (![defaults boolForKey:@"EmacalDidSetInitialClockFormat"]) {
+        if ([defaults objectForKey:kClockFormat] == nil) [defaults setObject:@"HH:mm" forKey:kClockFormat];
+        [defaults setBool:YES forKey:@"EmacalDidSetInitialClockFormat"];
+    }
+
+    // Settings no longer offer these; dots are always colored.
+    [defaults removeObjectForKey:kUseColoredDots];
+    [defaults removeObjectForKey:kDoNotDrawOutlineAroundCurrentMonth];
     
     // Constrain kShowEventDays to values 0...9 in (unlikely) case it is invalid.
     NSInteger validDays = MIN(MAX([defaults integerForKey:kShowEventDays], 0), 9);
@@ -87,9 +96,6 @@
 - (void)applicationWillFinishLaunching:(NSNotification *)aNotification
 {
     NSApp.mainMenu = [self mainMenu];
-
-    // Create Sparkle's updater. This starts its update cycle.
-    [SUUpdater sharedUpdater];
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification
@@ -224,12 +230,10 @@ static NSDate *DateFromURLDateString(NSString *string)
     // Itsycal is not being run from /Applications.
     [[NSApplication sharedApplication] activateIgnoringOtherApps:YES];
     NSAlert *alert = [NSAlert new];
-    alert.messageText = NSLocalizedString(@"Move Itsycal to the Applications folder", nil);
-    alert.informativeText = [NSLocalizedString(@"Itsycal must be run from the Applications folder in order to work properly.\n\nPlease quit Itsycal, move it to the Applications folder, and relaunch.", nil) stringByAppendingString:[NSString stringWithFormat:@"\n\n%@", bundlePath]];
+    alert.messageText = NSLocalizedString(@"Move emacal to the Applications folder", nil);
+    alert.informativeText = [NSLocalizedString(@"emacal must be run from the Applications folder in order to work properly.\n\nPlease quit emacal, move it to the Applications folder, and relaunch.", nil) stringByAppendingString:[NSString stringWithFormat:@"\n\n%@", bundlePath]];
     alert.icon = [NSImage imageNamed:@"move"];
-    alert.showsHelp = YES;
-    alert.delegate = self;
-    [alert addButtonWithTitle:NSLocalizedString(@"Quit Itsycal", @"")];
+    [alert addButtonWithTitle:NSLocalizedString(@"Quit emacal", @"")];
     [alert runModal];
     [NSApp terminate:nil];
 }
@@ -244,7 +248,7 @@ static NSDate *DateFromURLDateString(NSString *string)
 - (NSMenu *)mainMenu
 {
     NSMenu *menu = [NSMenu new];
-    [menu addItemWithTitle:@"Quit Itsycal" action:@selector(terminate:) keyEquivalent:@"q"];
+    [menu addItemWithTitle:@"Quit emacal" action:@selector(terminate:) keyEquivalent:@"q"];
     [menu addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
     // AppKit implements undo: and redo: (in NSWindow and NSTextView),
     // but no public header declares them, so look them up by name.
@@ -262,11 +266,5 @@ static NSDate *DateFromURLDateString(NSString *string)
     return mainMenu;
 }
 
-- (BOOL)alertShowHelp:(NSAlert *)alert
-{
-    NSURL *url = [NSURL URLWithString:@"https://mowglii.com/itsycal/appfolder.html"];
-    [[NSWorkspace sharedWorkspace] openURL:url];
-    return YES;
-}
 
 @end

@@ -18,15 +18,10 @@
 #import "TooltipController.h"
 #import "TooltipViewController.h"
 #import "PrefsVC.h"
-#import "PrefsGeneralVC.h"
-#import "PrefsAppearanceVC.h"
-#import "PrefsEventsVC.h"
-#import "PrefsAboutVC.h"
 #import "MoButton.h"
 #import "MoPopover.h"
 #import "MoVFLHelper.h"
 #import "MoUtils.h"
-#import "Sparkle/SUUpdater.h"
 #import "Themer.h"
 #import "MenuTimer.h"
 
@@ -36,8 +31,7 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
 {
     return @[kShowEventDays, kMenuBarIconType, kShowMonthInIcon, kShowDayOfWeekInIcon,
               kShowDaysWithNoEventsInAgenda, kShowMeetingIndicator, kHideIcon,
-              kBaselineOffset, kClockFormat, kWindowPosition, kShowCompletedReminders,
-              kShowOverdueReminders];
+              kBaselineOffset, kClockFormat, kWindowPosition, kMenubarTextColor];
 }
 
 // One of a day's dot colors, for -dotColorsForDate:useColor:.
@@ -49,6 +43,113 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
 @end
 
 @implementation DotColor
+@end
+
+@interface TodoStackView : NSStackView
+@end
+
+@implementation TodoStackView
+- (BOOL)isFlipped { return YES; }
+@end
+
+// Popover list of org TODOs that have no date.
+@interface TodoListVC : NSViewController
+- (instancetype)initWithTodos:(NSArray<NSDictionary *> *)todos;
+@end
+
+@implementation TodoListVC
+{
+    NSArray<NSDictionary *> *_todos;
+}
+
+- (instancetype)initWithTodos:(NSArray<NSDictionary *> *)todos
+{
+    self = [super initWithNibName:nil bundle:nil];
+    if (self) _todos = todos ?: @[];
+    return self;
+}
+
+static NSString *TodoString(NSDictionary *d, NSString *key)
+{
+    return [d[key] isKindOfClass:[NSString class]] ? d[key] : nil;
+}
+
+- (void)loadView
+{
+    const CGFloat width = 260, inset = 12, maxHeight = 380;
+    NSColor *accent = [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
+        BOOL dark = [appearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] == NSAppearanceNameDarkAqua;
+        return dark ? [NSColor colorWithSRGBRed:0xF4/255.0 green:0xAF/255.0 blue:0xC4/255.0 alpha:1]
+                    : [NSColor colorWithSRGBRed:0xD9/255.0 green:0x66/255.0 blue:0x8C/255.0 alpha:1];
+    }];
+
+    TodoStackView *stack = [TodoStackView new];
+    stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+    stack.alignment = NSLayoutAttributeLeading;
+    stack.spacing = 4;
+    stack.edgeInsets = NSEdgeInsetsMake(inset, inset, inset, inset);
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+
+    NSTextField *header = [NSTextField labelWithString:NSLocalizedString(@"To Do", @"")];
+    header.font = RetroFont(13, YES);
+    [stack addArrangedSubview:header];
+    [stack setCustomSpacing:8 afterView:header];
+
+    if (_todos.count == 0) {
+        NSTextField *empty = [NSTextField labelWithString:NSLocalizedString(@"No undated TODOs.", @"")];
+        empty.font = RetroFont(12, NO);
+        empty.textColor = NSColor.secondaryLabelColor;
+        [stack addArrangedSubview:empty];
+    }
+
+    NSString *lastCategory = nil;
+    for (NSDictionary *todo in _todos) {
+        NSString *category = TodoString(todo, @"category") ?: @"";
+        if (![category isEqualToString:lastCategory]) {
+            if (lastCategory) [stack setCustomSpacing:10 afterView:stack.arrangedSubviews.lastObject];
+            NSTextField *section = [NSTextField labelWithString:@""];
+            section.attributedStringValue = [[NSAttributedString alloc] initWithString:category.uppercaseString attributes:@{
+                NSFontAttributeName: RetroFont(10, YES), NSForegroundColorAttributeName: RetroAccent(), NSKernAttributeName: @1.5}];
+            [stack addArrangedSubview:section];
+            lastCategory = category;
+        }
+        NSMutableAttributedString *text = [NSMutableAttributedString new];
+        NSString *keyword = TodoString(todo, @"todo");
+        if (keyword) {
+            [text appendAttributedString:[[NSAttributedString alloc] initWithString:[keyword stringByAppendingString:@"  "] attributes:@{
+                NSFontAttributeName: [NSFont monospacedSystemFontOfSize:10 weight:NSFontWeightBold],
+                NSForegroundColorAttributeName: accent,
+                NSBaselineOffsetAttributeName: @(1)}]];
+        }
+        NSString *title = TodoString(todo, @"title") ?: @"";
+        NSString *priority = TodoString(todo, @"priority");
+        if (priority) title = [NSString stringWithFormat:@"[#%@] %@", priority, title];
+        [text appendAttributedString:[[NSAttributedString alloc] initWithString:title attributes:@{
+            NSFontAttributeName: RetroFont(12.5, NO),
+            NSForegroundColorAttributeName: NSColor.labelColor}]];
+        NSTextField *row = [NSTextField wrappingLabelWithString:@""];
+        row.selectable = NO;
+        row.attributedStringValue = text;
+        row.preferredMaxLayoutWidth = width - 2 * inset;
+        row.toolTip = TodoString(todo, @"body");
+        [stack addArrangedSubview:row];
+    }
+
+    NSScrollView *scroll = [NSScrollView new];
+    scroll.drawsBackground = NO;
+    scroll.hasVerticalScroller = YES;
+    scroll.autohidesScrollers = YES;
+    scroll.documentView = stack;
+    [stack.widthAnchor constraintEqualToConstant:width].active = YES;
+    [stack.leadingAnchor constraintEqualToAnchor:scroll.contentView.leadingAnchor].active = YES;
+    [stack.topAnchor constraintEqualToAnchor:scroll.contentView.topAnchor].active = YES;
+
+    CGFloat height = MIN(stack.fittingSize.height, maxHeight);
+    scroll.frame = NSMakeRect(0, 0, width, height);
+    self.view = scroll;
+    self.preferredContentSize = NSMakeSize(width, height);
+}
+
 @end
 
 @implementation ViewController
@@ -63,7 +164,7 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
     NSCalendar    *_nsCal;
     NSStatusItem  *_statusItem;
     id             _rightClickMonitor;
-    MoButton      *_btnAdd, *_btnCal, *_btnOpt, *_btnPin;
+    MoButton      *_btnAdd, *_btnGoToday, *_btnTodo, *_btnOpt;
     NSWindowController    *_prefsWC;
     AgendaViewController  *_agendaVC;
     TooltipController     *_tooltips;
@@ -79,7 +180,8 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
     NSRect     _screenFrame;
     NSRect     _fallbackAnchor;
     BOOL       _usesFallbackPosition;
-    NSPopover *_newEventPopover;
+    MoPopover *_newEventPopover;
+    MoPopover *_todoPopover;
     NSMutableArray *_notificationTokens;
     MenuTimer *_menuTimer;
 }
@@ -135,28 +237,22 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
 
     // Add event, Calendar.app, and Options buttons
     _btnAdd = btn(@"btnAdd", @"n", @selector(addCalendarEvent:));
-    _btnCal = btn(@"btnCal", @"o", @selector(showCalendarApp:));
-    _btnOpt = btn(@"btnOpt", @"", @selector(showOptionsMenu:));
-    _btnPin = btn(@"btnPin", @"p", @selector(pin:));
-    _btnPin.keyEquivalentModifierMask = 0;
-    _btnPin.alternateImage = [NSImage imageNamed:@"btnPinAlt"];
-    [_btnPin setButtonType:NSButtonTypeToggle];
+    _btnGoToday = btn(@"btnGoToday", @"", @selector(goToToday:));
+    _btnTodo = btn(@"btnTodo", @"", @selector(showTodoList:));
+    _btnOpt = btn(@"btnOpt", @",", @selector(showPrefs:));
 
     // The buttons' tooltips. Their badges show the key equivalents.
     [_tooltips addTooltipToView:_btnAdd label:^NSString *{
         return NSLocalizedString(@"New Event", @"");
     } shortcut:nil];
-    [_tooltips addTooltipToView:_btnCal label:^NSString *{
-        return NSLocalizedString(@"Open Calendar", @"");
+    [_tooltips addTooltipToView:_btnGoToday label:^NSString *{
+        return NSLocalizedString(@"Today", @"");
+    } shortcut:nil];
+    [_tooltips addTooltipToView:_btnTodo label:^NSString *{
+        return NSLocalizedString(@"todo", @"");
     } shortcut:nil];
     [_tooltips addTooltipToView:_btnOpt label:^NSString *{
-        return NSLocalizedString(@"Options", @"");
-    } shortcut:nil];
-    __weak MoButton *btnPin = _btnPin;
-    [_tooltips addTooltipToView:_btnPin label:^NSString *{
-        return btnPin.state == NSControlStateValueOn
-            ? NSLocalizedString(@"Unpin Itsycal", @"Tooltip for the pin button while Itsycal is pinned")
-            : NSLocalizedString(@"Pin Itsycal", @"Tooltip for the pin button, which keeps Itsycal's window open");
+        return NSLocalizedString(@"Settings", @"");
     } shortcut:nil];
     
     // Agenda
@@ -167,10 +263,10 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
     [v addSubview:agenda];
 
     // Constraints
-    MoVFLHelper *vfl = [[MoVFLHelper alloc] initWithSuperview:v metrics:nil views:NSDictionaryOfVariableBindings(_moCal, _btnAdd, _btnCal, _btnOpt, _btnPin, agenda)];
+    MoVFLHelper *vfl = [[MoVFLHelper alloc] initWithSuperview:v metrics:nil views:NSDictionaryOfVariableBindings(_moCal, _btnAdd, _btnGoToday, _btnTodo, _btnOpt, agenda)];
     [vfl :@"H:|-2-[_moCal]-2-|"];
     [vfl :@"H:|[agenda]|"];
-    [vfl :@"H:|-8-[_btnAdd]-(>=0)-[_btnPin]-6-[_btnCal]-6-[_btnOpt]-8-|" :NSLayoutFormatAlignAllCenterY];
+    [vfl :@"H:|-8-[_btnAdd]-(>=0)-[_btnGoToday]-6-[_btnTodo]-6-[_btnOpt]-8-|" :NSLayoutFormatAlignAllCenterY];
     [vfl :@"V:|[_moCal]-6-[_btnOpt(22)]-1-[agenda]-(-1)-|"];
     
     self.view = v;
@@ -239,7 +335,6 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
     [super viewWillAppear];
 
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    _btnPin.state = [defaults boolForKey:kPinItsycal] ? NSControlStateValueOn : NSControlStateValueOff;
     _moCal.showWeeks = [defaults boolForKey:kShowWeeks];
     _moCal.doNotDrawOutlineAroundCurrentMonth = [defaults boolForKey:kDoNotDrawOutlineAroundCurrentMonth];
 
@@ -307,13 +402,13 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
     if (_ec.calendarAccessGranted == NO) {
         NSAlert *alert = [NSAlert new];
         alert.messageText = NSLocalizedString(@"Calendar access was denied.", @"");
-        alert.informativeText = NSLocalizedString(@"Itsycal is more useful when you allow it to add events to your calendars. You can change this setting in System Settings › Privacy & Security › Calendars.", @"");
+        alert.informativeText = NSLocalizedString(@"emacal is more useful when you allow it to add events to your calendars. You can change this setting in System Settings › Privacy & Security › Calendars.", @"");
         [alert runModal];
         return;
     }
     
     // Confirm that there are calendars which can be modified
-    // and hold events (not just reminder lists).
+    // and hold events.
     BOOL atLeastOneModifiableCalendar = NO;
     for (id obj in [_ec sourcesAndCalendars]) {
         if ([obj isKindOfClass:[CalendarInfo class]] && 
@@ -326,7 +421,7 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
     if (atLeastOneModifiableCalendar == NO) {
         NSAlert *alert = [NSAlert new];
         alert.messageText = NSLocalizedString(@"There are no modifiable calendars.", @"");
-        alert.informativeText = NSLocalizedString(@"Itsycal cannot create a new event unless there is at least one calendar you have permission to modify.", @"");
+        alert.informativeText = NSLocalizedString(@"emacal cannot create a new event unless there is at least one calendar you have permission to modify.", @"");
         [alert runModal];
         return;
     }
@@ -349,11 +444,6 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
     
     _newEventPopover.contentViewController = eventVC;
     [_newEventPopover showRelativeToRect:_btnAdd.bounds ofView:_btnAdd preferredEdge:NSRectEdgeMinX];
-}
-
-- (void)showCalendarApp:(id)sender
-{
-    [self showCalendarAppAtDate:MakeNSDateWithDate(_moCal.selectedDate, _nsCal) dayView:NO];
 }
 
 - (void)showCalendarAppAtDate:(NSDate *)date dayView:(BOOL)dayView
@@ -413,99 +503,46 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:url]];
 }
 
-- (void)showOptionsMenu:(id)sender
+- (void)goToToday:(id)sender
 {
-    NSMenu *optMenu = [[NSMenu alloc] initWithTitle:@"Options Menu"];
-    NSInteger i = 0;
-
-    [optMenu insertItemWithTitle:NSLocalizedString(@"About Itsycal", @"") action:@selector(showAbout:) keyEquivalent:@"" atIndex:i++];
-    [optMenu insertItemWithTitle:NSLocalizedString(@"Check for Updates…", @"") action:@selector(checkForUpdates:) keyEquivalent:@"" atIndex:i++];
-    [optMenu insertItem:[NSMenuItem separatorItem] atIndex:i++];
-    [optMenu insertItemWithTitle:NSLocalizedString(@"Go to Date…", @"") action:@selector(showDatePickerPopover:) keyEquivalent:@"T" atIndex:i++];
-    [optMenu insertItem:[NSMenuItem separatorItem] atIndex:i++];
-    [optMenu insertItemWithTitle:NSLocalizedString(@"Settings…", @"") action:@selector(showPrefs:) keyEquivalent:@"," atIndex:i++];
-    [optMenu insertItemWithTitle:NSLocalizedString(@"Date & Time…", @"") action:@selector(openDateAndTimePrefs:) keyEquivalent:@"" atIndex:i++];
-    [optMenu insertItem:[NSMenuItem separatorItem] atIndex:i++];
-    [optMenu insertItemWithTitle:NSLocalizedString(@"Help…", @"") action:@selector(navigateToHelp:) keyEquivalent:@"" atIndex:i++];
-    [optMenu insertItem:[NSMenuItem separatorItem] atIndex:i++];
-    [optMenu insertItemWithTitle:NSLocalizedString(@"Quit Itsycal", @"") action:@selector(terminate:) keyEquivalent:@"q" atIndex:i++];
-
-    // Never show menu item images, whatever the system configuration.
-    for (NSMenuItem *item in optMenu.itemArray) {
-        item.preferredImageVisibility = NSMenuItemImageVisibilityHidden;
-    }
-
-    NSPoint pt = NSOffsetRect(_btnOpt.frame, -5, -10).origin;
-    [optMenu popUpMenuPositioningItem:nil atLocation:pt inView:self.view];
+    [_moCal showTodayMonth:sender];
 }
 
-- (void)pin:(id)sender
+- (void)showTodoList:(id)sender
 {
-    BOOL pin = _btnPin.state == NSControlStateValueOn;
-    [[NSUserDefaults standardUserDefaults] setBool:pin forKey:kPinItsycal];
+    if (_todoPopover.isShown) {
+        [_todoPopover close];
+        return;
+    }
+    _todoPopover = [MoPopover new];
+    _todoPopover.animates = NO;
+    _todoPopover.behavior = NSPopoverBehaviorTransient;
+    _todoPopover.delegate = self;
+    _todoPopover.contentViewController = [[TodoListVC alloc] initWithTodos:_ec.orgTodos];
+    [_todoPopover showRelativeToRect:_btnTodo.bounds ofView:_btnTodo preferredEdge:NSRectEdgeMinX];
 }
 
 - (NSWindowController *)prefsWC
 {
     if (!_prefsWC) {
-        // VCs for each tab in prefs panel.
-        PrefsGeneralVC *prefsGeneralVC = [PrefsGeneralVC new];
-        PrefsEventsVC *prefsEventsVC = [PrefsEventsVC new];
-        PrefsAppearanceVC *prefsAppearanceVC = [PrefsAppearanceVC new];
-        PrefsAboutVC *prefsAboutVC = [PrefsAboutVC new];
-        prefsEventsVC.ec = _ec;
-        prefsGeneralVC.title = NSLocalizedString(@"General", @"General prefs tab label");
-        prefsEventsVC.title = NSLocalizedString(@"Events", @"Events prefs tab label");
-        prefsAppearanceVC.title = NSLocalizedString(@"Appearance", @"Appearance prefs tab label");
-        prefsAboutVC.title = NSLocalizedString(@"About", @"About prefs tab label");
-        // prefsVC is the container VC the tab VCs.
         PrefsVC *prefsVC = [PrefsVC new];
-        prefsVC.childViewControllers = @[prefsGeneralVC, prefsEventsVC, prefsAppearanceVC, prefsAboutVC];
-        // Create prefs WC.
+        prefsVC.ec = _ec;
         NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSZeroRect styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable) backing:NSBackingStoreBuffered defer:NO];
         panel.hidesOnDeactivate = NO;
         _prefsWC = [[NSWindowController alloc] initWithWindow:panel];
         _prefsWC.contentViewController = prefsVC;
-        _prefsWC.window.contentView.wantsLayer = YES;
+        _prefsWC.window.title = NSLocalizedString(@"emacal Settings", @"");
         [_prefsWC.window center];
-        // -center runs before the toolbar is added, and taller tabs
-        // grow the window downward, so nudge it up by an empirical
-        // amount. Keep the top edge below the menu bar.
-        NSRect frame = _prefsWC.window.frame;
-        frame.origin.y += 40;
-        NSScreen *screen = _prefsWC.window.screen;
-        if (screen != nil) {
-            frame.origin.y = MIN(frame.origin.y, NSMaxY(screen.visibleFrame) - NSHeight(frame));
-        }
-        [_prefsWC.window setFrameOrigin:frame.origin];
     }
     return _prefsWC;
-}
-
-- (PrefsVC *)prefsVC
-{
-    return (PrefsVC *)self.prefsWC.contentViewController;
-}
-
-- (void)showAbout:(id)sender
-{
-    [[NSApplication sharedApplication] activateIgnoringOtherApps:YES];
-    [_newEventPopover close];
-    [self.prefsVC showAbout];
-    [self.prefsWC showWindow:self];
 }
 
 - (void)showPrefs:(id)sender
 {
     [[NSApplication sharedApplication] activateIgnoringOtherApps:YES];
     [_newEventPopover close];
-    [self.prefsVC showPrefs];
+    [_todoPopover close];
     [self.prefsWC showWindow:self];
-}
-
-- (void)checkForUpdates:(id)sender
-{
-    [[SUUpdater sharedUpdater] checkForUpdates:self];
 }
 
 - (void)openDateAndTimePrefs:(id)sender
@@ -514,18 +551,12 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
     [NSWorkspace.sharedWorkspace openURL:url];
 }
 
-- (void)navigateToHelp:(id)sender
-{
-    NSURL *url = [NSURL URLWithString:@"https://www.mowglii.com/itsycal/help.html"];
-    [NSWorkspace.sharedWorkspace openURL:url];
-}
-
 - (void)showDatePickerPopover:(id)sender
 {
     NSView *positionView = [[NSView alloc] initWithFrame:NSMakeRect(NSWidth(self.view.frame)/2 - 5, NSHeight(self.view.frame) - 70, 10, 10)];
     [self.view addSubview:positionView positioned:NSWindowBelow relativeTo:nil];
 
-    NSPopover *datePickerPopover = [MoPopover new];
+    MoPopover *datePickerPopover = [MoPopover new];
 
     DatePickerVC *vc = [[DatePickerVC alloc] initWithMoCal:_moCal nsCal:_nsCal];
     vc.enclosingPopover = datePickerPopover;
@@ -592,7 +623,7 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
     item = [menu addItemWithTitle:NSLocalizedString(@"Date & Time…", @"") action:@selector(openDateAndTimePrefs:) keyEquivalent:@""];
     item.target = self;
     [menu addItem:[NSMenuItem separatorItem]];
-    item = [menu addItemWithTitle:NSLocalizedString(@"Quit Itsycal", @"") action:@selector(terminate:) keyEquivalent:@""];
+    item = [menu addItemWithTitle:NSLocalizedString(@"Quit emacal", @"") action:@selector(terminate:) keyEquivalent:@""];
     item.target = NSApp;
 
     // Never show menu item images, whatever the system configuration.
@@ -694,7 +725,7 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
 
 - (void)updateMenubarIcon
 {
-    NSString *accessibilityTitle = @"Itsycal";
+    NSString *accessibilityTitle = @"emacal";
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     BOOL hideIcon = [defaults boolForKey:kHideIcon];
     if (hideIcon) {
@@ -730,9 +761,11 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
             // Prepend a space to _clockFormat text to separate it from icon.
             buttonText = [@" " stringByAppendingString:buttonText];
         }
-        _statusItem.button.attributedTitle = [
-            [NSAttributedString alloc] initWithString:buttonText attributes:@{
-            NSBaselineOffsetAttributeName: @(baselineOffset)}];
+        NSMutableDictionary *attributes = [@{NSBaselineOffsetAttributeName: @(baselineOffset)} mutableCopy];
+        // No color means the system's, which follows the menu bar's appearance.
+        NSColor *textColor = ColorFromHex([defaults stringForKey:kMenubarTextColor]);
+        if (textColor) attributes[NSForegroundColorAttributeName] = textColor;
+        _statusItem.button.attributedTitle = [[NSAttributedString alloc] initWithString:buttonText attributes:attributes];
     }
     _statusItem.button.accessibilityTitle = accessibilityTitle;
     [self adjustStatusItemWidthIfNecessary];
@@ -779,6 +812,56 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
     }
 }
 
+// Must match DIGITS in scripts/make-icons.py so the Appearance picker previews look like the live icon.
+static const char *kPixelDigits[10][9] = {
+    {".###.", "##.##", "##.##", "##.##", "##.##", "##.##", "##.##", "##.##", ".###."},
+    {"..##.", ".###.", "..##.", "..##.", "..##.", "..##.", "..##.", "..##.", ".####"},
+    {".###.", "##.##", "...##", "...##", "..##.", ".##..", "##...", "##...", "#####"},
+    {"####.", "...##", "...##", "...##", ".###.", "...##", "...##", "...##", "####."},
+    {"...##", "..###", ".####", "##.##", "##.##", "#####", "...##", "...##", "...##"},
+    {"#####", "##...", "##...", "####.", "...##", "...##", "...##", "##.##", ".###."},
+    {".###.", "##...", "##...", "####.", "##.##", "##.##", "##.##", "##.##", ".###."},
+    {"#####", "...##", "...##", "..##.", "..##.", ".##..", ".##..", ".##..", ".##.."},
+    {".###.", "##.##", "##.##", "##.##", ".###.", "##.##", "##.##", "##.##", ".###."},
+    {".###.", "##.##", "##.##", "##.##", ".####", "...##", "...##", "...##", ".###."},
+};
+
+- (NSImage *)pixelIconImageForDigits:(NSString *)text outline:(BOOL)outline meeting:(BOOL)meeting
+{
+    CGFloat textWidth = text.length * 6 - 1;
+    CGFloat meetingWidth = meeting ? 18 : 0;
+    CGFloat width = MAX(4 + meetingWidth + textWidth + 4, 17);
+    CGFloat textX = floor((meetingWidth + width - textWidth) / 2);
+    return [NSImage imageWithSize:NSMakeSize(width, 16) flipped:YES drawingHandler:^BOOL (NSRect rect) {
+        if (meeting) {
+            NSImage *meet = [NSImage imageNamed:outline ? @"meetSolid" : @"meetOutline"];
+            [meet drawInRect:NSMakeRect(3, 0, 16, 16) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+        }
+        [NSColor.blackColor set];
+        for (NSUInteger i = 0; i < text.length; i++) {
+            const char **glyph = kPixelDigits[[text characterAtIndex:i] - '0'];
+            for (NSInteger row = 0; row < 9; row++) {
+                for (NSInteger col = 0; col < 5; col++) {
+                    if (glyph[row][col] == '#') NSRectFill(NSMakeRect(textX + i * 6 + col, 3 + row, 1, 1));
+                }
+            }
+        }
+        // Square box with notched corners; XOR knocks the digits out of the fill.
+        NSBezierPath *(^notched)(NSRect) = ^NSBezierPath *(NSRect r) {
+            NSBezierPath *p = [NSBezierPath bezierPathWithRect:NSInsetRect(r, 1, 0)];
+            [p appendBezierPathWithRect:NSInsetRect(r, 0, 1)];
+            p.windingRule = NSWindingRuleNonZero;
+            return p;
+        };
+        [NSGraphicsContext saveGraphicsState];
+        [NSGraphicsContext.currentContext setCompositingOperation:NSCompositingOperationXOR];
+        [notched(rect) fill];
+        if (outline) [notched(NSInsetRect(rect, 1, 1)) fill];
+        [NSGraphicsContext restoreGraphicsState];
+        return YES;
+    }];
+}
+
 - (NSImage *)iconImageForText:(NSString *)text
 {
     if (text == nil) text = @"!";
@@ -803,6 +886,14 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
     NSString *iconName = [NSString stringWithFormat:@"%@ %@ %@", text, outline ? @"outline" : @"solid", meeting ? @"meeting" : @"nomeeting"];
     NSImage *iconImage = [NSImage imageNamed:iconName];
     if (iconImage != nil) return iconImage;
+
+    BOOL digitsOnly = text.length > 0 && [text rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet].location == NSNotFound;
+    if (digitsOnly) {
+        iconImage = [self pixelIconImageForDigits:text outline:outline meeting:meeting];
+        [iconImage setTemplate:YES];
+        [iconImage setName:iconName];
+        return iconImage;
+    }
 
     // Measure text width
     CGFloat fontSize = 11.5;
@@ -1061,15 +1152,22 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
 
 - (void)windowDidResignKey:(NSNotification *)notification
 {
-    if (_btnPin.state == NSControlStateValueOff) {
+    // A popover (a child window) taking key keeps emacal open; when it
+    // closes it hands key back, so a later click elsewhere still hides us.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSWindow *key = NSApp.keyWindow;
+        if (key == self.itsycalWindow || key.parentWindow == self.itsycalWindow) return;
         [self hideItsycalWindow];
-    }
+    });
 }
 
 - (void)popoverDidClose:(NSNotification *)notification
 {
     if (notification.object == _newEventPopover) {
         _newEventPopover = nil;
+    }
+    if (notification.object == _todoPopover) {
+        _todoPopover = nil;
     }
 }
 
@@ -1104,11 +1202,6 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
     }
     else {
         EventInfo *info = _agendaVC.events[row];
-        if (info.reminder) {
-            MoDate dueDate = MakeDateWithNSDate(info.dueDate, _nsCal);
-            [_moCal highlightCellsFromDate:dueDate toDate:dueDate withColor:info.reminder.calendar.color];
-            return;
-        }
         MoDate startDate = MakeDateWithNSDate(info.event.startDate, _nsCal);
         MoDate endDate   = MakeDateWithNSDate(info.event.endDate,   _nsCal);
         // Fixup for endDates that are at midnight
@@ -1161,17 +1254,6 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
     }
 }
 
-- (void)agendaWantsToSetReminder:(EKReminder *)reminder completed:(BOOL)completed
-{
-    // Check off or uncheck. Undo is registered with the window's
-    // undo manager, like new events, so ⌘Z works.
-    NSError *error = nil;
-    BOOL result = [_ec setReminder:reminder completed:completed undoManager:self.itsycalWindow.undoManager error:&error];
-    if (result == NO && error != nil) {
-        [[NSAlert alertWithError:error] runModal];
-    }
-}
-
 - (void)agendaShowCalendarAppAtDate:(NSDate *)date
 {
     [self showCalendarAppAtDate:date dayView:YES];
@@ -1213,19 +1295,16 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
 
     // A dot for each color, up to 3; calendars with the same color share
     // a dot. When there are more than 3 colors, a color ranks by its best
-    // item: first an open item in a writable calendar, so read-only ones
+    // item: first an item in a writable calendar, so read-only ones
     // (holidays, birthdays, other subscriptions) can't crowd out the
-    // user's own; then an open item in a read-only calendar or a later
-    // occurrence of a repeating reminder; last a completed reminder.
-    // Then colors with more items, then the earlier in the agenda.
+    // user's own. Then colors with more items, then the earlier in the agenda.
     NSMutableArray<DotColor *> *dots = [NSMutableArray new]; // agenda order
     NSMutableDictionary<NSColor *, DotColor *> *dotsByColor = [NSMutableDictionary new];
     for (EventInfo *info in events) {
         EKCalendar *calendar = info.item.calendar;
         NSColor *color = calendar.color;
         if (color == nil) continue;
-        NSInteger rank = info.reminder.isCompleted ? 0
-            : (calendar.allowsContentModifications && !info.isFutureOccurrence) ? 2 : 1;
+        NSInteger rank = calendar.allowsContentModifications ? 1 : 0;
         DotColor *dot = dotsByColor[color];
         if (dot == nil) {
             dot = [DotColor new];
@@ -1284,7 +1363,7 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
                 // annotated so AgendaViewController can handle them
                 // appropriately. For the date, we set an associated object.
                 // For the event we give it a new EventInfo. Importantly, the
-                // EventInfo's `event` and `reminder` properties will be nil
+                // EventInfo's `event` property will be nil
                 // and we will use this fact in AgendaViewController. Its
                 // `date` is set so double-clicking it opens this day.
                 [nsDate setHasNoEvents:YES];
@@ -1342,13 +1421,11 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
 }
 
 // Keep the scroll position when only the data changed, so the user
-// doesn't lose their place, e.g. checking off reminders in a long list.
-// Otherwise (a new date, a setting) start from the top.
+// doesn't lose their place. Otherwise (a new date, a setting) start from the top.
 - (void)updateAgendaKeepingScrollPosition:(BOOL)keepScrollPosition
 {
     NSInteger days = [self daysToShowInAgenda];
-    NSArray *datesAndEvents = [self datesAndEventsForDate:_moCal.selectedDate days:days];
-    _agendaVC.events = [[self overdueRowsForAgendaDays:days] arrayByAddingObjectsFromArray:datesAndEvents];
+    _agendaVC.events = [self datesAndEventsForDate:_moCal.selectedDate days:days];
     if (keepScrollPosition) {
         [_agendaVC reloadDataKeepingScrollPosition];
     }
@@ -1356,34 +1433,6 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
         [_agendaVC reloadData];
     }
     [self showMeetingIndicatorIfNecessary];
-}
-
-// The Overdue section at the top of the agenda: a heading with the
-// number of reminders due before today and, if the user expanded it,
-// those reminders, most recent day first. It's shown only for today
-// (it's about now) and if the agenda shows any days. It starts
-// collapsed, and remembers whether it's expanded.
-- (NSArray *)overdueRowsForAgendaDays:(NSInteger)days
-{
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    if (days == 0 ||
-        CompareDates(_moCal.selectedDate, [self todayDate]) != 0 ||
-        ![defaults boolForKey:kShowOverdueReminders]) {
-        return @[];
-    }
-    NSArray *overdue = [_ec remindersDueBeforeDate:[_nsCal startOfDayForDate:[NSDate new]]];
-    if (overdue.count == 0) return @[];
-    AgendaOverdueHeading *heading = [AgendaOverdueHeading new];
-    heading.count = overdue.count;
-    heading.expanded = [defaults boolForKey:kOverdueSectionExpanded];
-    return heading.expanded ? [@[heading] arrayByAddingObjectsFromArray:overdue] : @[heading];
-}
-
-- (void)agendaWantsToToggleOverdueSection
-{
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    [defaults setBool:![defaults boolForKey:kOverdueSectionExpanded] forKey:kOverdueSectionExpanded];
-    [self updateAgenda];
 }
 
 #pragma mark -
@@ -1604,7 +1653,7 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
         [strongSelf resetCalendarToToday];
         [strongSelf updateMenubarIcon];
         [strongSelf updateTimer];
-        // Reminders due yesterday are now overdue. Changing the selected
+        // Today's agenda changes at midnight. Changing the selected
         // date rebuilds the agenda; if it didn't change, rebuild it here.
         if (CompareDates(selectedDate, strongSelf->_moCal.selectedDate) == 0) {
             [strongSelf updateAgenda];
@@ -1668,8 +1717,7 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
         [self updateAgenda];
         [_ec fetchEvents];
     }
-    else if ([keyPath isEqualToString:kShowDaysWithNoEventsInAgenda] ||
-        [keyPath isEqualToString:kShowOverdueReminders]) {
+    else if ([keyPath isEqualToString:kShowDaysWithNoEventsInAgenda]) {
         [self updateAgenda];
     }
     else if ([keyPath isEqualToString:kMenuBarIconType] ||
@@ -1677,15 +1725,12 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
              [keyPath isEqualToString:kShowDayOfWeekInIcon] ||
              [keyPath isEqualToString:kShowMeetingIndicator] ||
              [keyPath isEqualToString:kHideIcon] ||
-             [keyPath isEqualToString:kBaselineOffset]) {
+             [keyPath isEqualToString:kBaselineOffset] ||
+             [keyPath isEqualToString:kMenubarTextColor]) {
         [self updateMenubarIcon];
     }
     else if ([keyPath isEqualToString:kClockFormat]) {
         [self clockFormatDidChange];
-    }
-    else if ([keyPath isEqualToString:kShowCompletedReminders]) {
-        // Completed reminders are only fetched when shown.
-        [_ec refetchAll];
     }
     else if ([keyPath isEqualToString:kWindowPosition]) {
         // Move Itsycal now if it is showing (e.g., when pinned).

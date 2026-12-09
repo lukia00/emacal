@@ -5,15 +5,22 @@
 
 #import <Cocoa/Cocoa.h>
 
-// A popover that uses the app's appearance and keeps it up to
-// date while the popover is shown.
-//
-// Left to itself, a popover uses a vibrant appearance, which
-// draws text and controls differently. So we set the app's
-// (non-vibrant) appearance explicitly, and set it again whenever
-// the app's appearance changes, for example when the user changes
-// the theme or the system switches between light and dark.
+// A popover drawn as emacal's retro box (square, 1pt border, purple
+// drop shadow, no arrow) instead of NSPopover's rounded bubble. It is a
+// child window of the window it's shown from and offers the subset of
+// NSPopover's API that emacal uses.
 
-@interface MoPopover : NSPopover
+@interface MoPopover : NSObject
+
+@property (nonatomic, strong) NSViewController *contentViewController;
+@property (nonatomic) NSPopoverBehavior behavior;
+@property (nonatomic) BOOL animates;           // ignored; kept for NSPopover parity
+@property (nonatomic) BOOL hasFullSizeContent; // ignored; content always fills the box
+@property (nonatomic, weak) id<NSPopoverDelegate> delegate;
+@property (nonatomic) NSSize contentSize;
+@property (nonatomic, readonly, getter=isShown) BOOL shown;
+
+- (void)showRelativeToRect:(NSRect)positioningRect ofView:(NSView *)positioningView preferredEdge:(NSRectEdge)preferredEdge;
+- (void)close;
 
 @end

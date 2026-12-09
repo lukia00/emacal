@@ -21,7 +21,7 @@
     self = [super initWithFrame:NSMakeRect(0, 0, sz, sz)];
     if (self) {
         _textField = [NSTextField labelWithString:@""];
-        [_textField setFont:[NSFont systemFontOfSize:SizePref.fontSize weight:NSFontWeightMedium]];
+        [_textField setFont:RetroFont(SizePref.fontSize, NO)];
         [_textField setTextColor:[NSColor blackColor]];
         [_textField setAlignment:NSTextAlignmentCenter];
         [_textField setTranslatesAutoresizingMaskIntoConstraints:NO];
@@ -46,7 +46,7 @@
 
 - (void)sizeChanged:(id)sender
 {
-    [_textField setFont:[NSFont systemFontOfSize:SizePref.fontSize weight:NSFontWeightMedium]];
+    [_textField setFont:RetroFont(SizePref.fontSize, NO)];
     _textFieldVerticalSpace.constant = SizePref.cellTextFieldVerticalSpace;
 }
 
@@ -93,65 +93,28 @@
 
 - (void)drawRect:(NSRect)dirtyRect
 {
-    CGFloat radius = SizePref.cellRadius;
+    NSRect r = NSIntegralRect(NSInsetRect(self.bounds, 3, 3));
     if (self.isToday) {
         [Theme.todayCellColor set];
-        NSRect r = NSInsetRect(self.bounds, 3, 3);
-        NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:r xRadius:radius yRadius:radius];
-        [p setLineWidth:2];
-        [p stroke];
+        NSFrameRectWithWidth(r, 2);
     }
     else if (self.isSelected) {
-        [Theme.selectedCellColor set];
-        NSRect r = NSInsetRect(self.bounds, 3, 3);
-        NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:r xRadius:radius yRadius:radius];
-        [p setLineWidth:2];
-        [p stroke];
+        RetroDrawBox(r, nil, self.isFlipped);
     }
     else if (self.isHovered) {
         [Theme.hoveredCellColor set];
-        NSRect r = NSInsetRect(self.bounds, 3, 3);
-        NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:r xRadius:radius yRadius:radius];
-        [p setLineWidth:2];
-        [p stroke];
+        NSFrameRectWithWidth(r, 1);
     }
     if (self.dotColors) {
-        CGFloat sz = SizePref.cellSize;
-        CGFloat dotWidth = SizePref.cellDotWidth;
-        CGFloat dotSpacing = 1.5*dotWidth;
-        NSRect r = NSMakeRect(0, 0, dotWidth, dotWidth);
-        r.origin.y = self.bounds.origin.y + dotWidth + 2;
-        if (self.dotColors.count == 0) {
-            [self.textField.textColor set];
-            r.origin.x = self.bounds.origin.x + sz/2.0 - dotWidth/2.0;
-            [[NSBezierPath bezierPathWithOvalInRect:r] fill];
-        }
-        else if (self.dotColors.count == 1) {
-            [self.dotColors[0] set];
-            r.origin.x = self.bounds.origin.x + sz/2.0 - dotWidth/2.0;
-            [[NSBezierPath bezierPathWithOvalInRect:r] fill];
-        }
-        else if (self.dotColors.count == 2) {
-            [self.dotColors[0] set];
-            r.origin.x = self.bounds.origin.x + sz/2.0 - dotSpacing/2 - dotWidth/2.0;
-            [[NSBezierPath bezierPathWithOvalInRect:r] fill];
-            
-            [self.dotColors[1] set];
-            r.origin.x = self.bounds.origin.x + sz/2.0 + dotSpacing/2 - dotWidth/2.0;
-            [[NSBezierPath bezierPathWithOvalInRect:r] fill];
-        }
-        else if (self.dotColors.count == 3) {
-            [self.dotColors[0] set];
-            r.origin.x = self.bounds.origin.x + sz/2.0 - dotSpacing - dotWidth/2.0;
-            [[NSBezierPath bezierPathWithOvalInRect:r] fill];
-            
-            [self.dotColors[1] set];
-            r.origin.x = self.bounds.origin.x + sz/2.0 - dotWidth/2.0;
-            [[NSBezierPath bezierPathWithOvalInRect:r] fill];
-            
-            [self.dotColors[2] set];
-            r.origin.x = self.bounds.origin.x + sz/2.0 + dotSpacing - dotWidth/2.0;
-            [[NSBezierPath bezierPathWithOvalInRect:r] fill];
+        NSArray<NSColor *> *colors = self.dotColors.count ? self.dotColors : @[self.textField.textColor];
+        CGFloat w = round(SizePref.cellDotWidth);
+        CGFloat step = w + 2;
+        CGFloat x = round(NSMidX(self.bounds) - (colors.count * step - 2) / 2);
+        CGFloat y = NSMinY(self.bounds) + w + 2;
+        for (NSColor *c in colors) {
+            [c set];
+            NSRectFill(NSMakeRect(x, y, w, w));
+            x += step;
         }
     }
 }

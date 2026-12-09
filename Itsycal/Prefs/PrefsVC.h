@@ -5,12 +5,11 @@
 
 #import <Cocoa/Cocoa.h>
 
-@interface PrefsVC : NSViewController <NSToolbarDelegate>
+@class EventCenter;
 
-// Show About panel.
-- (void)showAbout;
+// emacal's settings: one page in three sections (General, Calendar, Events).
+@interface PrefsVC : NSViewController <NSTableViewDataSource, NSTableViewDelegate>
 
-// Show General panel if About panel is showing.
-- (void)showPrefs;
+@property (nonatomic, weak) EventCenter *ec;
 
 @end

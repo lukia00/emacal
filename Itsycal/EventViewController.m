@@ -395,7 +395,7 @@ const NSUInteger kAlertMaxCount = 3;
         if ([obj isKindOfClass:[NSString class]]) continue; // Skip Sources
         CalendarInfo *calInfo = obj;
         // Only add menu items for calendars that can be modified
-        // and hold events (not reminder lists).
+        // and hold events.
         if (calInfo.calendar.allowsContentModifications &&
             (calInfo.calendar.allowedEntityTypes & EKEntityMaskEvent)) {
             // Add a Source item to the menu if necessary.

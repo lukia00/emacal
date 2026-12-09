@@ -79,7 +79,7 @@ static const CFTimeInterval kSnapDuration = 0.15;
     [self makeFormatters];
 
     _monthLabel = [NSTextField labelWithString:@""];
-    _monthLabel.font = [NSFont systemFontOfSize:SizePref.calendarTitleFontSize weight:NSFontWeightSemibold];
+    _monthLabel.font = RetroFont(SizePref.calendarTitleFontSize, YES);
     _monthLabel.textColor = Theme.monthTextColor;
     
     // Make long labels compress and show ellipsis instead of forcing the window wider.
@@ -111,7 +111,7 @@ static const CFTimeInterval kSnapDuration = 0.15;
     _dowGrid  = [[MoCalGrid alloc] initWithRows:1 columns:7 horizontalMargin:6 verticalMargin:0];
 
     for (MoCalCell *cell in _dowGrid.cells) {
-        cell.textField.font = [NSFont systemFontOfSize:SizePref.fontSize weight:NSFontWeightSemibold];
+        cell.textField.font = RetroFont(SizePref.fontSize, YES);
     }
 
     // The _resizeHandle is at the bottom of the calendar.
@@ -447,7 +447,7 @@ static const CFTimeInterval kSnapDuration = 0.15;
 
 - (void)sizeChanged:(id)sender
 {
-    _monthLabel.font = [NSFont systemFontOfSize:SizePref.calendarTitleFontSize weight:NSFontWeightSemibold];
+    _monthLabel.font = RetroFont(SizePref.calendarTitleFontSize, YES);
     _weeksConstraint.constant = self.showWeeks ? SizePref.cellSize : 2;
 }
 
@@ -969,7 +969,7 @@ static const CFTimeInterval kSnapDuration = 0.15;
     [Theme.mainBackgroundColor set];
     NSRectFill(self.bounds);
     
-    CGFloat radius = SizePref.cellRadius + 3;
+    CGFloat radius = 0;
     CGFloat sz = SizePref.cellSize;
     if (self.highlightedDOWs) {
         NSRect weekendRect = [self convertRect:[_dateGrid cellsRect] fromView:_dateGrid];

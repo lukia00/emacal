@@ -1,11 +1,7 @@
-/* Heading for a source's reminder lists in Settings, e.g. iCloud Reminders */
-"%@ Reminders" = "%@ 미리 알림";
 /* Last line of a long list of invitees in the event popover: the number of invitees not shown, e.g. 1,650 more */
 "%@ more" = "외 %@명";
 /* Last row of a calendar day's tooltip when not all of the day's events fit: the number of events not shown, e.g. 3 more */
 "%@ more events" = "외 %@개";
-/* VoiceOver label for the agenda's Overdue heading: Overdue, then the number of overdue reminders */
-"%@, %@" = "%@, %@";
 "1 day" = "1일";
 "1 day before" = "1일 전";
 "1 day before (9 AM)" = "1일 전 (오전 9시)";
@@ -26,7 +22,7 @@
 "15 minutes before" = "15분 전";
 "30 minutes before" = "30분 전";
 "31 days" = "31일";
-"About Itsycal" = "Itsycal 정보";
+"About emacal" = "emacal 정보";
 /* About prefs tab label */
 "About" = "정보";
 "Add Location or Video Call" = "위치 또는 화상 통화 추가";
@@ -44,9 +40,9 @@
 "Calendar" = "캘린더";
 "Calendar access denied.
 
-Itsycal is more useful when it can display events from your calendars. You can change this setting in System Settings › Privacy & Security › Calendars" = "시스템 설정 › 개인정보 보호 및 보안 › 캘린더에서 캘린더 접근을 허용해 주세요.
+emacal is more useful when it can display events from your calendars. You can change this setting in System Settings › Privacy & Security › Calendars" = "시스템 설정 › 개인정보 보호 및 보안 › 캘린더에서 캘린더 접근을 허용해 주세요.
 
-Itsycal은 캘린더 이벤트를 보여줄 수 있을 때 더 유용해요.";
+emacal은 캘린더 이벤트를 보여줄 수 있을 때 더 유용해요.";
 "Calendar access was denied." = "캘린더 접근을 허용해 주세요.";
 /* Accessibility description for menu bar icon showing a grid of days */
 "Calendar grid" = "캘린더 격자";
@@ -54,9 +50,6 @@ Itsycal은 캘린더 이벤트를 보여줄 수 있을 때 더 유용해요.";
 /* Timer menu item; %@ is the time left, like 7:42 */
 "Cancel: %@" = "취소: %@";
 "Check for Updates…" = "업데이트 확인…";
-/* Accessibility label for a reminder's checkbox in the event list */
-"Completed" = "완료됨";
-"Copy" = "복사";
 "Copy Meeting Link" = "미팅 링크 복사";
 /* Dark theme name */
 "Dark Theme" = "어두운 테마";
@@ -94,15 +87,15 @@ Itsycal은 캘린더 이벤트를 보여줄 수 있을 때 더 유용해요.";
 "Help…" = "도움말…";
 "Hide icon" = "아이콘 숨기기";
 "Highlight:" = "강조:";
-"Itsycal cannot create a new event unless there is at least one calendar you have permission to modify." = "새 이벤트를 만들려면 수정할 수 있는 캘린더가 하나 이상 필요해요.";
-/* Accessibility description for menu bar icon showing the Itsycal face */
-"Itsycal face" = "Itsycal 얼굴";
-"Itsycal is more useful when you allow it to add events to your calendars. You can change this setting in System Settings › Privacy & Security › Calendars." = "캘린더 접근을 허용해 주세요. Itsycal이 캘린더에 이벤트를 추가할 수 있으면 더 편하게 쓸 수 있어요.";
-"Itsycal must be run from the Applications folder in order to work properly.
+"emacal cannot create a new event unless there is at least one calendar you have permission to modify." = "새 이벤트를 만들려면 수정할 수 있는 캘린더가 하나 이상 필요해요.";
+/* Accessibility description for menu bar icon showing the emacal face */
+"emacal face" = "emacal 얼굴";
+"emacal is more useful when you allow it to add events to your calendars. You can change this setting in System Settings › Privacy & Security › Calendars." = "캘린더 접근을 허용해 주세요. emacal이 캘린더에 이벤트를 추가할 수 있으면 더 편하게 쓸 수 있어요.";
+"emacal must be run from the Applications folder in order to work properly.
 
-Please quit Itsycal, move it to the Applications folder, and relaunch." = "Itsycal을 제대로 쓰려면 응용 프로그램 폴더로 옮겨 주세요.
+Please quit emacal, move it to the Applications folder, and relaunch." = "emacal을 제대로 쓰려면 응용 프로그램 폴더로 옮겨 주세요.
 
-Itsycal을 종료한 뒤 응용 프로그램 폴더로 옮기고 다시 열어 주세요.";
+emacal을 종료한 뒤 응용 프로그램 폴더로 옮기고 다시 열어 주세요.";
 /* Button in the event popover that joins the event's video meeting (Zoom, Teams, etc.) */
 "Join" = "참여";
 "Keyboard shortcut" = "키보드 단축키";
@@ -111,8 +104,6 @@ Itsycal을 종료한 뒤 응용 프로그램 폴더로 옮기고 다시 열어 �
 "Launch at login" = "로그인할 때 열기";
 /* Light theme name */
 "Light Theme" = "밝은 테마";
-"Mark as Completed" = "완료됨으로 표시";
-"Mark as Incomplete" = "완료되지 않음으로 표시";
 /* Medium text size */
 "Medium" = "중간";
 "Menu Bar" = "메뉴 막대";
@@ -121,7 +112,7 @@ Itsycal을 종료한 뒤 응용 프로그램 폴더로 옮기고 다시 열어 �
 /* Accessibility label for menu bar icon picker */
 "Menu bar icon" = "메뉴 막대 아이콘";
 "Monday" = "월요일";
-"Move Itsycal to the Applications folder" = "Itsycal을 응용 프로그램 폴더로 옮겨 주세요";
+"Move emacal to the Applications folder" = "emacal을 응용 프로그램 폴더로 옮겨 주세요";
 /* Repeat ends never */
 "Never" = "안 함";
 "New Event" = "새 이벤트";
@@ -138,30 +129,20 @@ Itsycal을 종료한 뒤 응용 프로그램 폴더로 옮기고 다시 열어 �
 "Outline current month" = "현재 월 외곽선 표시";
 /* Accessibility description for menu bar icon with the date in an outlined square */
 "Outlined date" = "윤곽선 날짜";
-/* Heading of the agenda's section of overdue reminders */
-"Overdue" = "기한 지남";
-/* Tooltip for the pin button, which keeps Itsycal's window open */
-"Pin Itsycal" = "Itsycal 고정하기";
+/* Tooltip for the pin button, which keeps emacal's window open */
+"Pin emacal" = "emacal 고정하기";
 /* Tooltip for the calendar's button that shows the previous month */
 "Previous Month" = "이전 달";
-"Quit Itsycal" = "Itsycal 종료";
-/* Heading in Settings before reminders access is granted */
-"Reminders" = "미리 알림";
-"Reminders access denied. You can change this setting in System Settings › Privacy & Security › Reminders" = "미리 알림 접근이 거부되었어요. 이 설정은 시스템 설정 › 개인정보 보호 및 보안 › 미리 알림에서 변경할 수 있어요.";
-"Repeat:" = "반복:";
+"Quit emacal" = "emacal 종료";
 "Saturday" = "토요일";
 "Save Event" = "이벤트 저장하기";
 "Settings…" = "설정…";
 "Show calendar weeks" = "캘린더 주차 표시";
-"Show completed reminders" = "완료된 미리 알림 표시";
 "Show day of week in icon" = "아이콘에 요일 표시";
 "Show days with no events" = "이벤트 없는 날 표시";
 "Show event dots" = "이벤트 점 표시";
 "Show event location" = "이벤트 위치 표시";
 "Show month in icon" = "아이콘에 월 표시";
-/* Settings checkbox for the agenda's Overdue section */
-"Show overdue reminders at the top" = "기한이 지난 미리 알림을 맨 위에 표시";
-"Show Reminders…" = "미리 알림 보기…";
 /* Label for how many days the event list shows */
 "Show:" = "표시:";
 /* Accessibility label for text size control */
@@ -188,11 +169,30 @@ Itsycal을 종료한 뒤 응용 프로그램 폴더로 옮기고 다시 열어 �
 "Today" = "오늘";
 "Top right of screen" = "화면 오른쪽 상단";
 "Tuesday" = "화요일";
-/* Tooltip for the pin button while Itsycal is pinned */
-"Unpin Itsycal" = "Itsycal 고정 해제하기";
+/* Tooltip for the pin button while emacal is pinned */
+"Unpin emacal" = "emacal 고정 해제하기";
 "Use colored dots" = "색상 있는 점 사용";
 "Wednesday" = "수요일";
 "Window position:" = "창 위치:";
 "You're deleting an event." = "이벤트를 삭제할까요?";
 /* Spanning event ends */
 "ends" = "종료";
+
+
+"Copy" = "복사";
+
+"Repeat:" = "반복:";
+
+"deadline" = "마감";
+
+"To Do" = "할 일";
+
+"No undated TODOs." = "기한 없는 할 일이 없습니다.";
+
+"yyyy year · MM month · dd day · E weekday\nHH:mm 24-hour · h:mm a 12-hour · w week no.\nOther characters show as typed. Empty = no text." = "yyyy 연도 · MM 월 · dd 일 · E 요일\nHH:mm 24시간 · h:mm a 12시간 · w 주차\n그 밖의 글자는 그대로 표시. 비우면 글자 없음.";
+
+"Emacs not found. Install it (brew install emacs) or set EmacalEmacsPath." = "Emacs를 찾을 수 없습니다. 설치(brew install emacs)하거나 EmacalEmacsPath를 지정하세요.";
+
+"This folder doesn't exist. Choose your Org folder." = "폴더가 없습니다. Org 폴더를 선택하세요.";
+
+"No .org files directly in this folder." = "이 폴더 바로 아래에 .org 파일이 없습니다.";

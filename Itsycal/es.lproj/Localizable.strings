@@ -1,11 +1,7 @@
-/* Heading for a source's reminder lists in Settings, e.g. iCloud Reminders */
-"%@ Reminders" = "Recordatorios de %@";
 /* Last line of a long list of invitees in the event popover: the number of invitees not shown, e.g. 1,650 more */
 "%@ more" = "%@ más";
 /* Last row of a calendar day's tooltip when not all of the day's events fit: the number of events not shown, e.g. 3 more */
 "%@ more events" = "%@ más";
-/* VoiceOver label for the agenda's Overdue heading: Overdue, then the number of overdue reminders */
-"%@, %@" = "%@, %@";
 "1 day" = "1 día";
 "1 day before" = "1 día antes";
 "1 day before (9 AM)" = "1 día antes (9:00)";
@@ -26,7 +22,7 @@
 "15 minutes before" = "15 minutos antes";
 "30 minutes before" = "30 minutos antes";
 "31 days" = "31 días";
-"About Itsycal" = "Acerca de Itsycal";
+"About emacal" = "Acerca de emacal";
 /* About prefs tab label */
 "About" = "Acerca de";
 "Add Location or Video Call" = "Agregar ubicación o llamada de video";
@@ -44,9 +40,9 @@
 "Calendar" = "Calendario";
 "Calendar access denied.
 
-Itsycal is more useful when it can display events from your calendars. You can change this setting in System Settings › Privacy & Security › Calendars" = "Acceso denegado.
+emacal is more useful when it can display events from your calendars. You can change this setting in System Settings › Privacy & Security › Calendars" = "Acceso denegado.
 
-Itsycal es más útil cuando puede mostrar los eventos de sus calendarios. Puede cambiar esta configuración en Ajustes del Sistema › Privacidad y seguridad › Calendarios";
+emacal es más útil cuando puede mostrar los eventos de sus calendarios. Puede cambiar esta configuración en Ajustes del Sistema › Privacidad y seguridad › Calendarios";
 "Calendar access was denied." = "Acceso denegado.";
 /* Accessibility description for menu bar icon showing a grid of days */
 "Calendar grid" = "Cuadrícula de calendario";
@@ -54,9 +50,6 @@ Itsycal es más útil cuando puede mostrar los eventos de sus calendarios. Puede
 /* Timer menu item; %@ is the time left, like 7:42 */
 "Cancel: %@" = "Cancelar: %@";
 "Check for Updates…" = "Buscar actualizaciones…";
-/* Accessibility label for a reminder's checkbox in the event list */
-"Completed" = "Completado";
-"Copy" = "Copiar";
 "Copy Meeting Link" = "Copiar enlace de la reunión";
 /* Dark theme name */
 "Dark Theme" = "Tema oscuro";
@@ -94,15 +87,15 @@ Itsycal es más útil cuando puede mostrar los eventos de sus calendarios. Puede
 "Help…" = "Ayuda…";
 "Hide icon" = "Ocultar icono";
 "Highlight:" = "Resaltar:";
-"Itsycal cannot create a new event unless there is at least one calendar you have permission to modify." = "Itsycal no puede crear un nuevo evento si no hay al menos un calendario con permisos para ser modificado.";
-/* Accessibility description for menu bar icon showing the Itsycal face */
-"Itsycal face" = "Cara de Itsycal";
-"Itsycal is more useful when you allow it to add events to your calendars. You can change this setting in System Settings › Privacy & Security › Calendars." = "Itsycal es más útil cuando le permite agregar eventos a sus calendarios. Puede cambiar esta configuración en Ajustes del Sistema › Privacidad y seguridad › Calendarios.";
-"Itsycal must be run from the Applications folder in order to work properly.
+"emacal cannot create a new event unless there is at least one calendar you have permission to modify." = "emacal no puede crear un nuevo evento si no hay al menos un calendario con permisos para ser modificado.";
+/* Accessibility description for menu bar icon showing the emacal face */
+"emacal face" = "Cara de emacal";
+"emacal is more useful when you allow it to add events to your calendars. You can change this setting in System Settings › Privacy & Security › Calendars." = "emacal es más útil cuando le permite agregar eventos a sus calendarios. Puede cambiar esta configuración en Ajustes del Sistema › Privacidad y seguridad › Calendarios.";
+"emacal must be run from the Applications folder in order to work properly.
 
-Please quit Itsycal, move it to the Applications folder, and relaunch." = "Itsycal se debe ejecutar desde la carpeta Aplicaciones con el fin de funcionar correctamente.
+Please quit emacal, move it to the Applications folder, and relaunch." = "emacal se debe ejecutar desde la carpeta Aplicaciones con el fin de funcionar correctamente.
 
-Por favor, cerrar Itsycal, trasladar a la carpeta Aplicaciones, y volver a arrancar.";
+Por favor, cerrar emacal, trasladar a la carpeta Aplicaciones, y volver a arrancar.";
 /* Button in the event popover that joins the event's video meeting (Zoom, Teams, etc.) */
 "Join" = "Unirse";
 "Keyboard shortcut" = "Atajo de teclado";
@@ -111,8 +104,6 @@ Por favor, cerrar Itsycal, trasladar a la carpeta Aplicaciones, y volver a arran
 "Launch at login" = "Abrir automáticamente al iniciar sesión";
 /* Light theme name */
 "Light Theme" = "Tema claro";
-"Mark as Completed" = "Marcar como completado";
-"Mark as Incomplete" = "Marcar como no completado";
 /* Medium text size */
 "Medium" = "Mediano";
 "Menu Bar" = "Barra de Menús";
@@ -121,7 +112,7 @@ Por favor, cerrar Itsycal, trasladar a la carpeta Aplicaciones, y volver a arran
 /* Accessibility label for menu bar icon picker */
 "Menu bar icon" = "Icono de la barra de menús";
 "Monday" = "Lunes";
-"Move Itsycal to the Applications folder" = "Trasladar Itsycal a la carpeta Aplicaciones";
+"Move emacal to the Applications folder" = "Trasladar emacal a la carpeta Aplicaciones";
 /* Repeat ends never */
 "Never" = "Nunca";
 "New Event" = "Nuevo evento";
@@ -138,30 +129,20 @@ Por favor, cerrar Itsycal, trasladar a la carpeta Aplicaciones, y volver a arran
 "Outline current month" = "Delinear el mes actual";
 /* Accessibility description for menu bar icon with the date in an outlined square */
 "Outlined date" = "Fecha con contorno";
-/* Heading of the agenda's section of overdue reminders */
-"Overdue" = "Vencidos";
-/* Tooltip for the pin button, which keeps Itsycal's window open */
-"Pin Itsycal" = "Mantener Itsycal";
+/* Tooltip for the pin button, which keeps emacal's window open */
+"Pin emacal" = "Mantener emacal";
 /* Tooltip for the calendar's button that shows the previous month */
 "Previous Month" = "Mes anterior";
-"Quit Itsycal" = "Salir de Itsycal";
-/* Heading in Settings before reminders access is granted */
-"Reminders" = "Recordatorios";
-"Reminders access denied. You can change this setting in System Settings › Privacy & Security › Reminders" = "Acceso a Recordatorios denegado. Puede cambiar esta configuración en Ajustes del Sistema › Privacidad y seguridad › Recordatorios";
-"Repeat:" = "Repetir:";
+"Quit emacal" = "Salir de emacal";
 "Saturday" = "Sábado";
 "Save Event" = "Salvar Evento";
 "Settings…" = "Ajustes…";
 "Show calendar weeks" = "Mostrar semanas del calendario";
-"Show completed reminders" = "Mostrar recordatorios completados";
 "Show day of week in icon" = "El icono muestra día de la semana";
 "Show days with no events" = "Mostrar días sin eventos";
 "Show event dots" = "Mostrar puntos para eventos";
 "Show event location" = "Mostrar ubicación del evento";
 "Show month in icon" = "El icono muestra mes";
-/* Settings checkbox for the agenda's Overdue section */
-"Show overdue reminders at the top" = "Mostrar recordatorios vencidos arriba";
-"Show Reminders…" = "Mostrar recordatorios…";
 /* Label for how many days the event list shows */
 "Show:" = "Mostrar:";
 /* Accessibility label for text size control */
@@ -188,11 +169,16 @@ Por favor, cerrar Itsycal, trasladar a la carpeta Aplicaciones, y volver a arran
 "Today" = "Hoy";
 "Top right of screen" = "Arriba a la derecha de la pantalla";
 "Tuesday" = "Martes";
-/* Tooltip for the pin button while Itsycal is pinned */
-"Unpin Itsycal" = "Dejar de mantener Itsycal";
+/* Tooltip for the pin button while emacal is pinned */
+"Unpin emacal" = "Dejar de mantener emacal";
 "Use colored dots" = "Usar puntos de colores";
 "Wednesday" = "Miércoles";
 "Window position:" = "Posición de la ventana:";
 "You're deleting an event." = "Está eliminando un evento.";
 /* Spanning event ends */
 "ends" = "finaliza a las";
+
+
+"Copy" = "Copiar";
+
+"Repeat:" = "Repetir:";

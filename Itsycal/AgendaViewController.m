@@ -20,13 +20,6 @@
 static NSString *kColumnIdentifier    = @"Column";
 static NSString *kDateCellIdentifier  = @"DateCell";
 static NSString *kEventCellIdentifier = @"EventCell";
-static NSString *kOverdueHeadingCellIdentifier = @"OverdueHeadingCell";
-static const CGFloat kCompleteButtonSize = 18;
-// A reminder's square sits this much lower than an event's dot,
-// which looks better centered on the title.
-static const CGFloat kReminderSquareNudge = 0.5;
-// The gap between a completed reminder's outline and its fill.
-static const CGFloat kReminderFillGap = 1;
 
 @interface AgendaRowView : NSTableRowView
 @property (nonatomic) BOOL isHovered;
@@ -40,25 +33,12 @@ static const CGFloat kReminderFillGap = 1;
 - (void)sizeChanged:(id)sender;
 @end
 
-// The Overdue section's heading: a date cell with "Overdue" in place
-// of the day of the week, and the number of overdue reminders and a
-// disclosure chevron in place of the date, like a section of Finder's
-// sidebar. Clicking it toggles the section; to VoiceOver it's a
-// disclosure triangle.
-@interface AgendaOverdueHeadingCell : AgendaDateCell
-@property (nonatomic) NSImageView *chevron;
-@property (nonatomic) NSTextField *titleTextField;
-@property (nonatomic) BOOL expanded;
-@property (nonatomic, copy) void (^toggleBlock)(void);
-@end
-
 @interface AgendaEventCell : NSView
 @property (nonatomic) NSGridView *grid;
 @property (nonatomic) NSTextField *titleTextField;
 @property (nonatomic) NSTextField *locationTextField;
 @property (nonatomic) NSTextField *durationTextField;
 @property (nonatomic) MoButton *btnVideo;
-@property (nonatomic) NSButton *btnComplete; // clear, over a reminder's square
 @property (nonatomic, weak) EventInfo *eventInfo;
 @property (nonatomic) BOOL dim;
 @end
@@ -72,7 +52,7 @@ static const CGFloat kReminderFillGap = 1;
 
 @implementation AgendaViewController
 {
-    NSPopover *_popover;
+    MoPopover *_popover;
     EventInfo *_popoverEventInfo; // event shown in _popover
     BOOL _flashScrollers; // after the next layout, if the agenda scrolls
 }
@@ -229,17 +209,6 @@ static const CGFloat kReminderFillGap = 1;
     // the menu is open, so the actions must not look up the row again.
     EventInfo *info = self.events[row];
     NSMenuItem *item;
-    // Like Calendar, a reminder can be checked off or unchecked
-    // here, as well as by clicking its square, but not a future
-    // occurrence of a repeating reminder.
-    if (info.reminder.calendar.allowsContentModifications && !info.isFutureOccurrence) {
-        NSString *title = info.reminder.isCompleted
-            ? NSLocalizedString(@"Mark as Incomplete", nil)
-            : NSLocalizedString(@"Mark as Completed", nil);
-        item = [menu addItemWithTitle:title action:@selector(toggleReminderCompleted:) keyEquivalent:@""];
-        item.representedObject = info;
-        item.tag = !info.reminder.isCompleted; // what to set it to
-    }
     item = [menu addItemWithTitle:NSLocalizedString(@"Open Calendar", nil) action:@selector(showCalendarApp:) keyEquivalent:@""];
     item.representedObject = [self dateForEventRow:row];
     item = [menu addItemWithTitle:NSLocalizedString(@"Copy", nil) action:@selector(copyEventToPasteboard:) keyEquivalent:@""];
@@ -250,7 +219,7 @@ static const CGFloat kReminderFillGap = 1;
         item = [menu addItemWithTitle:NSLocalizedString(@"Copy Meeting Link", nil) action:@selector(copyMeetingURLToPasteboard:) keyEquivalent:@""];
         item.representedObject = info.meetingURL;
     }
-    if (info.event.calendar.allowsContentModifications) {
+    if (info.event.calendar.allowsContentModifications && !info.orgEntry) {
         item = [menu addItemWithTitle:NSLocalizedString(@"Delete…", nil) action:@selector(deleteEvent:) keyEquivalent:@""];
         item.representedObject = info;
     }
@@ -350,11 +319,6 @@ static const CGFloat kReminderFillGap = 1;
 
 - (void)showPopover:(id)sender
 {
-    // Clicking the Overdue heading shows or hides the section.
-    if (_tv.clickedRow != -1 && [self.events[_tv.clickedRow] isKindOfClass:[AgendaOverdueHeading class]]) {
-        [self toggleOverdueSection];
-        return;
-    }
     if (_tv.clickedRow == -1 || [self tableView:_tv isGroupRow:_tv.clickedRow] ||
         [self tableView:_tv isEmptyEventRow:_tv.clickedRow]) return;
 
@@ -425,22 +389,6 @@ static const CGFloat kReminderFillGap = 1;
         }
         v = cell;
     }
-    else if ([obj isKindOfClass:[AgendaOverdueHeading class]]) {
-        AgendaOverdueHeading *heading = obj;
-        AgendaOverdueHeadingCell *cell = [_tv makeViewWithIdentifier:kOverdueHeadingCellIdentifier owner:self];
-        if (cell == nil) cell = [AgendaOverdueHeadingCell new];
-        NSString *count = [NSNumberFormatter localizedStringFromNumber:@(heading.count) numberStyle:NSNumberFormatterDecimalStyle];
-        cell.expanded = heading.expanded;
-        cell.dayTextField.stringValue = count;
-        // Red, like overdue reminders' titles, which a collapsed
-        // section hides.
-        cell.dayTextField.textColor = Theme.agendaOverdueTextColor;
-        cell.titleTextField.textColor = Theme.agendaDOWTextColor;
-        cell.accessibilityLabel = [NSString stringWithFormat:NSLocalizedString(@"%@, %@", @"VoiceOver label for the agenda's Overdue heading: Overdue, then the number of overdue reminders"), cell.titleTextField.stringValue, count];
-        __weak typeof(self) weakSelf = self;
-        cell.toggleBlock = ^{ [weakSelf toggleOverdueSection]; };
-        v = cell;
-    }
     else {
         EventInfo *info = obj;
         AgendaEventCell *cell = [_tv makeViewWithIdentifier:kEventCellIdentifier owner:self];
@@ -477,16 +425,8 @@ static const CGFloat kReminderFillGap = 1;
 
 - (BOOL)tableView:(NSTableView *)tableView isGroupRow:(NSInteger)row
 {
-    // Date headings and the Overdue heading, which float.
-    id obj = self.events[row];
-    return [obj isKindOfClass:[NSDate class]] || [obj isKindOfClass:[AgendaOverdueHeading class]];
-}
-
-- (void)toggleOverdueSection
-{
-    if (self.delegate && [self.delegate respondsToSelector:@selector(agendaWantsToToggleOverdueSection)]) {
-        [self.delegate agendaWantsToToggleOverdueSection];
-    }
+    // Date headings, which float.
+    return [self.events[row] isKindOfClass:[NSDate class]];
 }
 
 - (BOOL)tableView:(NSTableView *)tableView isEmptyEventRow:(NSInteger)row
@@ -539,44 +479,12 @@ static const CGFloat kReminderFillGap = 1;
 {
     // Act on a captured EventInfo, not a row index. self.events can be
     // replaced while the menu or popover is open.
-    if (info.event == nil || !info.event.calendar.allowsContentModifications) return;
+    if (info.event == nil || info.orgEntry || !info.event.calendar.allowsContentModifications) return;
     // The event may have changed or been deleted elsewhere since the menu
     // or popover opened. Refresh it; NO means it no longer exists.
     if (![info.event refresh]) return;
     if (self.delegate && [self.delegate respondsToSelector:@selector(agendaWantsToDeleteEvent:)]) {
         [self.delegate agendaWantsToDeleteEvent:info.event];
-    }
-}
-
-#pragma mark -
-#pragma mark Complete reminder
-
-- (void)toggleReminderCompleted:(id)sender
-{
-    // Act on a captured EventInfo, not a row index. See -deleteEventInfo:.
-    // The sender is a reminder's square (a button in its cell) or a
-    // context menu item. Its tag is what to set the reminder to,
-    // decided from what the user saw: 1 to check off, 0 to uncheck.
-    EventInfo *info = nil;
-    if ([sender isKindOfClass:[NSMenuItem class]]) {
-        info = [(NSMenuItem *)sender representedObject];
-    } else if ([[sender superview] isKindOfClass:[AgendaEventCell class]]) {
-        info = ((AgendaEventCell *)[sender superview]).eventInfo;
-    }
-    BOOL completed = [sender tag] != 0;
-    EKReminder *reminder = info.reminder;
-    if (reminder == nil || !reminder.calendar.allowsContentModifications) return;
-    // The reminder may have changed or been deleted elsewhere since
-    // the agenda loaded. Refresh it; NO means it no longer exists.
-    if (![reminder refresh]) return;
-    // If it was already changed elsewhere to what the user wants,
-    // there's nothing to do. Don't flip it the other way. Also do
-    // nothing if it's no longer due on the date the user saw: checking
-    // off a repeating reminder moves it, still incomplete, to its next
-    // due date, so a quick second click would check that one off too.
-    if (reminder.isCompleted == completed || !ReminderIsDue(reminder, info.dueDate)) return;
-    if (self.delegate && [self.delegate respondsToSelector:@selector(agendaWantsToSetReminder:completed:)]) {
-        [self.delegate agendaWantsToSetReminder:reminder completed:completed];
     }
 }
 
@@ -588,9 +496,11 @@ static const CGFloat kReminderFillGap = 1;
     static NSDateFormatter *dateFormatter = nil;
     if (dateFormatter == nil) {
         dateFormatter = [NSDateFormatter new];
+        dateFormatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+        dateFormatter.calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+        dateFormatter.dateFormat = @"MM-dd";
     }
     dateFormatter.timeZone = [NSTimeZone localTimeZone];
-    [dateFormatter setLocalizedDateFormatFromTemplate:@"dMMM"];
     return [dateFormatter stringFromDate:date];
 }
 
@@ -611,21 +521,6 @@ static const CGFloat kReminderFillGap = 1;
         [dateFormatter setLocalizedDateFormatFromTemplate:@"EEEE"];
     }
     return [dateFormatter stringFromDate:date];
-}
-
-// A reminder's due date for the Overdue section, e.g. "Oct 19" or
-// "Oct 19, 9 AM", with the year if it isn't this year.
-- (NSString *)dueDateStringForInfo:(EventInfo *)info
-{
-    static NSDateFormatter *formatter = nil;
-    if (formatter == nil) formatter = [NSDateFormatter new];
-    formatter.timeZone = [NSTimeZone localTimeZone];
-    formatter.locale = NSLocale.currentLocale;
-    BOOL thisYear = [self.nsCal isDate:info.dueDate equalToDate:NSDate.date toUnitGranularity:NSCalendarUnitYear];
-    NSString *template = thisYear ? @"MMMd" : @"yMMMd";
-    if (!info.isAllDay) template = [template stringByAppendingString:@"jmm"];
-    [formatter setLocalizedDateFormatFromTemplate:template];
-    return StringByStrippingZeroMinutes([formatter stringFromDate:info.dueDate]);
 }
 
 - (void)populateEventCell:(AgendaEventCell *)cell withInfo:(EventInfo *)info
@@ -653,20 +548,8 @@ static const CGFloat kReminderFillGap = 1;
         [cell.grid rowAtIndex:2].hidden = YES; // hide duration row
         cell.btnVideo.enabled = NO;
         cell.btnVideo.hidden = YES;
-        cell.btnComplete.hidden = YES;
         return;
     }
-
-    // Clicking a reminder's square checks it off (or unchecks it), in
-    // the agenda but not in tooltips, if its list can be changed. Only
-    // a repeating reminder's current occurrence can be checked off.
-    cell.btnComplete.hidden = !(info.reminder.calendar.allowsContentModifications &&
-                                !info.isFutureOccurrence &&
-                                [self.identifier isEqualToString:@"AgendaVC"]);
-    cell.btnComplete.target = self;
-    cell.btnComplete.action = @selector(toggleReminderCompleted:);
-    cell.btnComplete.tag = !info.reminder.isCompleted; // what to set it to
-    cell.btnComplete.accessibilityValue = @(info.reminder.isCompleted);
 
     NSString *title = @"";
     NSString *location = @"";
@@ -691,20 +574,11 @@ static const CGFloat kReminderFillGap = 1;
     // Hide location row IF !self.showLocation OR there's no location string.
     [cell.grid rowAtIndex:1].hidden = (!self.showLocation || location.length == 0);
     
-    // Hide duration row for all day events, except in the Overdue
-    // section, where it shows the due date.
-    [cell.grid rowAtIndex:2].hidden = info.isAllDay && !info.isInOverdueSection;
+    // Hide duration row for all day events.
+    [cell.grid rowAtIndex:2].hidden = info.isAllDay;
     
-    if (info.isInOverdueSection) {
-        // Not under a day's heading, so show the due date (and time).
-        duration = [self dueDateStringForInfo:info];
-    }
-    else if (info.isAllDay == NO) {
-        if (info.reminder) {
-            // A reminder with a time shows when it's due.
-            duration = [timeFormatter stringFromDate:info.dueDate];
-        }
-        else if (info.isStartDate == YES) {
+    if (info.isAllDay == NO) {
+        if (info.isStartDate == YES) {
             if (info.event.startDate != nil) {
                 duration = [timeFormatter stringFromDate:info.event.startDate];
             }
@@ -738,34 +612,16 @@ static const CGFloat kReminderFillGap = 1;
 
     // If event's endDate is today and is past, dim event.
     cell.dim = NO;
-    if (info.event && !info.isStartDate && !info.isAllDay
-        && [self.nsCal isDateInToday:info.event.endDate]
-        && [NSDate.date compare:info.event.endDate] == NSOrderedDescending) {
+    if ([info.orgEntry[@"done"] isEqual:@YES]
+        || (info.event && !info.isStartDate && !info.isAllDay
+            && [self.nsCal isDateInToday:info.event.endDate]
+            && [NSDate.date compare:info.event.endDate] == NSOrderedDescending)) {
         cell.titleTextField.textColor = Theme.agendaEventDateTextColor;
         cell.dim = YES;
-    }
-
-    // Dim a repeating reminder's later occurrences, as Calendar does.
-    // Only the current occurrence can be overdue, even if a later one
-    // is already in the past (when the current one is overdue).
-    if (info.isFutureOccurrence) {
-        cell.titleTextField.textColor = Theme.agendaEventDateTextColor;
-        cell.dim = YES;
-    }
-    // An incomplete reminder is overdue once its due time has
-    // passed or, if it has no time, once its day has passed.
-    // Show its title in red, as Reminders shows its due date.
-    else if (info.reminder && !info.reminder.isCompleted) {
-        NSDate *now = NSDate.date;
-        NSDate *deadline = info.isAllDay ? [self.nsCal startOfDayForDate:now] : now;
-        if ([info.dueDate compare:deadline] == NSOrderedAscending) {
-            cell.titleTextField.textColor = Theme.agendaOverdueTextColor;
-        }
     }
     
     // Enable the zoom button 15 minutes prior to event start until end.
     // If the user prefers, button can remain enabled indefinitely.
-    // Only events have meetings (and a meetingURL).
     NSDate *fifteenMinutesPrior = info.event ? MeetingJoinableThreshold(info.event, self.nsCal) : nil;
     if (info.meetingURL && !info.event.isAllDay
         && [fifteenMinutesPrior compare:NSDate.date] == NSOrderedAscending
@@ -817,13 +673,6 @@ static const CGFloat kReminderFillGap = 1;
 #pragma mark Agenda Row View
 
 // =========================================================================
-// AgendaOverdueHeading
-// =========================================================================
-
-// Properties auto-synthesized.
-@implementation AgendaOverdueHeading @end
-
-// =========================================================================
 // AgendaRowView
 // =========================================================================
 
@@ -833,7 +682,7 @@ static const CGFloat kReminderFillGap = 1;
     if (self.isHovered) {
         [Theme.agendaHoverColor set];
         NSRect rect = NSInsetRect(self.bounds, 8, 1);
-        [[NSBezierPath bezierPathWithRoundedRect:rect xRadius:5 yRadius:5] fill];
+        NSRectFill(NSIntegralRect(rect));
     }
 }
 
@@ -862,13 +711,13 @@ static const CGFloat kReminderFillGap = 1;
         self.identifier = kDateCellIdentifier;
         _dayTextField = [NSTextField labelWithString:@""];
         _dayTextField.translatesAutoresizingMaskIntoConstraints = NO;
-        _dayTextField.font = [NSFont systemFontOfSize:SizePref.fontSize weight:NSFontWeightSemibold];
+        _dayTextField.font = RetroFont(SizePref.fontSize, YES);
         _dayTextField.textColor = Theme.agendaDayTextColor;
         [_dayTextField setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationHorizontal];
         
         _DOWTextField = [NSTextField labelWithString:@""];
         _DOWTextField.translatesAutoresizingMaskIntoConstraints = NO;
-        _DOWTextField.font = [NSFont systemFontOfSize:SizePref.fontSize weight:NSFontWeightSemibold];
+        _DOWTextField.font = RetroFont(SizePref.fontSize, YES);
         _DOWTextField.textColor = Theme.agendaDOWTextColor;
 
         [self addSubview:_dayTextField];
@@ -891,8 +740,8 @@ static const CGFloat kReminderFillGap = 1;
 
 - (void)sizeChanged:(id)sender
 {
-    _dayTextField.font = [NSFont systemFontOfSize:SizePref.fontSize weight:NSFontWeightSemibold];
-    _DOWTextField.font = [NSFont systemFontOfSize:SizePref.fontSize weight:NSFontWeightSemibold];
+    _dayTextField.font = RetroFont(SizePref.fontSize, YES);
+    _DOWTextField.font = RetroFont(SizePref.fontSize, YES);
 }
 
 - (void)drawRect:(NSRect)dirtyRect
@@ -900,87 +749,10 @@ static const CGFloat kReminderFillGap = 1;
     // Must be opaque so rows can scroll under it.
     [Theme.mainBackgroundColor set];
     NSRectFillUsingOperation(self.bounds, NSCompositingOperationSourceOver);
-    NSRect r = NSMakeRect(10, self.bounds.size.height - 4, self.bounds.size.width - 20, 1);
-    [Theme.agendaDividerColor set];
-    NSRectFillUsingOperation(r, NSCompositingOperationSourceOver);
-}
-
-@end
-
-// =========================================================================
-// AgendaOverdueHeadingCell
-// =========================================================================
-
-@implementation AgendaOverdueHeadingCell {
-    NSLayoutConstraint *_chevronWidthConstraint;
-}
-
-- (instancetype)init
-{
-    self = [super init];
-    if (self) {
-        self.identifier = kOverdueHeadingCellIdentifier;
-        // The date cell's day-of-week label gives way to "Overdue". Its
-        // date label (dayTextField) shows the count, moved over to make
-        // room for the chevron after it.
-        self.DOWTextField.hidden = YES;
-        _chevron = [NSImageView new];
-        _chevron.translatesAutoresizingMaskIntoConstraints = NO;
-        _chevron.imageScaling = NSImageScaleNone;
-        _chevron.imageAlignment = NSImageAlignRight;
-        _chevron.accessibilityElement = NO;
-        _titleTextField = [NSTextField labelWithString:NSLocalizedString(@"Overdue", @"Heading of the agenda's section of overdue reminders")];
-        _titleTextField.translatesAutoresizingMaskIntoConstraints = NO;
-        [self addSubview:_chevron];
-        [self addSubview:_titleTextField];
-        [_titleTextField.leadingAnchor constraintEqualToAnchor:self.DOWTextField.leadingAnchor].active = YES;
-        [_titleTextField.lastBaselineAnchor constraintEqualToAnchor:self.dayTextField.lastBaselineAnchor].active = YES;
-        // Right-aligned, a little inside the end of the divider.
-        [_chevron.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-11].active = YES;
-        [_chevron.centerYAnchor constraintEqualToAnchor:_titleTextField.centerYAnchor].active = YES;
-        // A fixed width, so the count doesn't move when the chevron turns.
-        _chevronWidthConstraint = [_chevron.widthAnchor constraintEqualToConstant:SizePref.fontSize];
-        _chevronWidthConstraint.active = YES;
-        self.dayTrailingConstraint.active = NO;
-        [self.dayTextField.trailingAnchor constraintEqualToAnchor:_chevron.leadingAnchor constant:-2].active = YES;
-        [self.dayTextField.leadingAnchor constraintGreaterThanOrEqualToAnchor:_titleTextField.trailingAnchor constant:4].active = YES;
-        // To VoiceOver, the cell is the disclosure triangle, labeled
-        // with the title and count; its labels aren't read again.
-        self.accessibilityElement = YES;
-        self.accessibilityRole = NSAccessibilityDisclosureTriangleRole;
-        _titleTextField.accessibilityElement = NO;
-        self.dayTextField.accessibilityElement = NO;
-        [self updateFontsAndChevron];
+    [NSColor.tertiaryLabelColor set];
+    for (CGFloat x = 10; x < NSWidth(self.bounds) - 10; x += 3) {
+        NSRectFillUsingOperation(NSMakeRect(x, NSHeight(self.bounds) - 4, 1, 1), NSCompositingOperationSourceOver);
     }
-    return self;
-}
-
-- (void)setExpanded:(BOOL)expanded
-{
-    _expanded = expanded;
-    [self updateFontsAndChevron];
-    self.accessibilityValue = @(expanded);
-}
-
-- (void)updateFontsAndChevron
-{
-    _titleTextField.font = [NSFont systemFontOfSize:SizePref.fontSize weight:NSFontWeightSemibold];
-    _chevronWidthConstraint.constant = SizePref.fontSize;
-    NSImageSymbolConfiguration *config = [NSImageSymbolConfiguration configurationWithPointSize:SizePref.fontSize - 2 weight:NSFontWeightSemibold];
-    _chevron.image = [[NSImage imageWithSystemSymbolName:(_expanded ? @"chevron.down" : @"chevron.right") accessibilityDescription:nil] imageWithSymbolConfiguration:config];
-    _chevron.contentTintColor = Theme.agendaEventDateTextColor;
-}
-
-- (void)sizeChanged:(id)sender
-{
-    [super sizeChanged:sender];
-    [self updateFontsAndChevron];
-}
-
-- (BOOL)accessibilityPerformPress
-{
-    if (self.toggleBlock) self.toggleBlock();
-    return YES;
 }
 
 @end
@@ -991,8 +763,6 @@ static const CGFloat kReminderFillGap = 1;
 
 @implementation AgendaEventCell {
     NSLayoutConstraint *_gridLeadingConstraint;
-    NSLayoutConstraint *_btnCompleteLeadingConstraint;
-    NSLayoutConstraint *_btnCompleteTopConstraint;
 }
 
 - (instancetype)init
@@ -1000,7 +770,7 @@ static const CGFloat kReminderFillGap = 1;
     // Convenience function for making labels.
     NSTextField* (^label)(void) = ^NSTextField* () {
         NSTextField *lbl = [NSTextField labelWithString:@""];
-        lbl.font = [NSFont systemFontOfSize:SizePref.fontSize];
+        lbl.font = RetroFont(SizePref.fontSize, NO);
         lbl.lineBreakMode = NSLineBreakByTruncatingTail;
         lbl.allowsExpansionToolTips = YES;
         return lbl;
@@ -1061,25 +831,6 @@ static const CGFloat kReminderFillGap = 1;
         
         [_btnVideo.centerYAnchor constraintEqualToAnchor:_durationTextField.centerYAnchor].active = YES;
         
-        // A clear button over a reminder's square, which -drawRect:
-        // draws. It's bigger than the square so it's easier to hit.
-        _btnComplete = [NSButton new];
-        _btnComplete.title = @"";
-        _btnComplete.bordered = NO;
-        _btnComplete.transparent = YES;
-        _btnComplete.translatesAutoresizingMaskIntoConstraints = NO;
-        _btnComplete.accessibilityElement = YES;
-        _btnComplete.accessibilityRole = NSAccessibilityCheckBoxRole;
-        _btnComplete.accessibilityLabel = NSLocalizedString(@"Completed", @"Accessibility label for a reminder's checkbox in the event list");
-        [self addSubview:_btnComplete];
-        [_btnComplete.widthAnchor constraintEqualToConstant:kCompleteButtonSize].active = YES;
-        [_btnComplete.heightAnchor constraintEqualToConstant:kCompleteButtonSize].active = YES;
-        _btnCompleteLeadingConstraint = [_btnComplete.leadingAnchor constraintEqualToAnchor:self.leadingAnchor];
-        _btnCompleteTopConstraint = [_btnComplete.topAnchor constraintEqualToAnchor:self.topAnchor];
-        _btnCompleteLeadingConstraint.active = YES;
-        _btnCompleteTopConstraint.active = YES;
-        [self positionCompleteButton];
-
         REGISTER_FOR_SIZE_CHANGE;
     }
     return self;
@@ -1088,17 +839,6 @@ static const CGFloat kReminderFillGap = 1;
 - (void)dealloc
 {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
-}
-
-- (void)positionCompleteButton
-{
-    // Center the button on the square. See -drawRect: for where the
-    // square is: x = 11, and its top is fontSize + 2 - side, plus
-    // the nudge, from the top of the cell.
-    CGFloat side = SizePref.agendaDotWidth;
-    CGFloat squareTop = SizePref.fontSize + 2 - side + kReminderSquareNudge;
-    _btnCompleteLeadingConstraint.constant = 11 + side/2 - kCompleteButtonSize/2;
-    _btnCompleteTopConstraint.constant = squareTop + side/2 - kCompleteButtonSize/2;
 }
 
 - (void)updateVideoImage
@@ -1120,12 +860,11 @@ static const CGFloat kReminderFillGap = 1;
 
 - (void)sizeChanged:(id)sender
 {
-    [self positionCompleteButton];
     _gridLeadingConstraint.constant = SizePref.agendaEventLeadingMargin;
     [self updateVideoImage];
-    _titleTextField.font = [NSFont systemFontOfSize:SizePref.fontSize];
-    _locationTextField.font = [NSFont systemFontOfSize:SizePref.fontSize];
-    _durationTextField.font = [NSFont systemFontOfSize:SizePref.fontSize];
+    _titleTextField.font = RetroFont(SizePref.fontSize, NO);
+    _locationTextField.font = RetroFont(SizePref.fontSize, NO);
+    _durationTextField.font = RetroFont(SizePref.fontSize, NO);
 }
 
 - (void)setFrame:(NSRect)frame
@@ -1174,36 +913,7 @@ static const CGFloat kReminderFillGap = 1;
         CGFloat diameter = SizePref.agendaDotWidth/3.0;
         CGFloat y = (NSHeight(self.bounds) - diameter)/2.0;
         NSRect rect = NSMakeRect(11, y, diameter * 3.0, diameter);
-        CGFloat radius = diameter/2.0;
-        [[NSBezierPath bezierPathWithRoundedRect:rect
-                                         xRadius:radius
-                                         yRadius:radius] fill];
-        return;
-    }
-
-    // Draw a reminder as a rounded square in its list's color, like
-    // a checkbox. It's open when incomplete and filled when completed.
-    // (An open circle is a tentative or pending event; see below.)
-    // The square is stroked on the dot's outline, like those circles,
-    // so it's as wide as they are: the dot's width plus the line width.
-    // A completed reminder's square also has a smaller filled square
-    // inset inside it, with a gap of kReminderFillGap.
-    if (self.eventInfo.reminder) {
-        CGFloat side = SizePref.agendaDotWidth;
-        CGFloat radius = side / 4.0;
-        CGFloat lineWidth = 1.5;
-        NSRect rect = NSMakeRect(11, NSHeight(self.bounds) - (SizePref.fontSize + 2) - kReminderSquareNudge, side, side);
-        CGFloat alpha = self.dim ? 0.5 : 1;
-        [[self.eventInfo.reminder.calendar.color colorWithAlphaComponent:alpha] set];
-        NSBezierPath *box = [NSBezierPath bezierPathWithRoundedRect:rect xRadius:radius yRadius:radius];
-        box.lineWidth = lineWidth;
-        [box stroke];
-        if (self.eventInfo.reminder.isCompleted) {
-            // The stroke's inner edge is half the line width inside rect.
-            CGFloat inset = lineWidth / 2.0 + kReminderFillGap;
-            CGFloat fillRadius = MAX(radius - inset, 0.5);
-            [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(rect, inset, inset) xRadius:fillRadius yRadius:fillRadius] fill];
-        }
+        NSRectFill(NSIntegralRect(rect));
         return;
     }
 
@@ -1214,7 +924,7 @@ static const CGFloat kReminderFillGap = 1;
     BOOL isPending = [[self.eventInfo.event valueForKey:@"participationStatus"] integerValue] == EKParticipantStatusPending;
     if (self.eventInfo.event.hasAttendees && isPending) {
         [[NSColor colorWithPatternImage:[self pendingPatternImage]] set];
-        [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 8, 1) xRadius:5 yRadius:5] fill];
+        NSRectFill(NSInsetRect(self.bounds, 8, 1));
     }
     // Draw colored dot. Dot is elongated for all-day events.
     // Stroke for tentative and pending events, otherwise fill.
@@ -1223,17 +933,15 @@ static const CGFloat kReminderFillGap = 1;
     CGFloat yOffset = SizePref.fontSize + 2;
     CGFloat dotWidthX = SizePref.agendaDotWidth;
     CGFloat dotWidthY = dotWidthX;
-    CGFloat radius = dotWidthX / 2.0;
     NSColor *dotColor = self.eventInfo.event.calendar.color;
     if (self.eventInfo.isAllDay) {
         x += 1;
         yOffset += 2;
         dotWidthX -= 2;
         dotWidthY += 4;
-        radius -= 1;
     }
     [[dotColor colorWithAlphaComponent:alpha] set];
-    NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(x, NSHeight(self.bounds) - yOffset, dotWidthX, dotWidthY) xRadius:radius yRadius:radius];
+    NSBezierPath *p = [NSBezierPath bezierPathWithRect:NSIntegralRect(NSMakeRect(x, NSHeight(self.bounds) - yOffset, dotWidthX, dotWidthY))];
     if (self.eventInfo.event.hasAttendees && (isTentative || isPending)) {
         p.lineWidth = 1.5;
         [p stroke];

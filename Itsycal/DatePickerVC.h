@@ -4,13 +4,14 @@
 //
 
 #import <Cocoa/Cocoa.h>
+#import "MoPopover.h"
 #import "MoCalendar.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
 @interface DatePickerVC : NSViewController
 
-@property (nonatomic, weak) NSPopover *enclosingPopover;
+@property (nonatomic, weak) MoPopover *enclosingPopover;
 
 - (instancetype)initWithMoCal:(MoCalendar *)moCal nsCal:(NSCalendar *)nsCal;
 

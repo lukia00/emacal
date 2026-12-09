@@ -26,7 +26,6 @@ extern Themer *Theme;
 @property (nonatomic, readonly) NSColor *agendaEventDateTextColor;
 @property (nonatomic, readonly) NSColor *agendaEventTextColor;
 @property (nonatomic, readonly) NSColor *agendaHoverColor;
-@property (nonatomic, readonly) NSColor *agendaOverdueTextColor;
 @property (nonatomic, readonly) NSColor *buttonTintColor;
 @property (nonatomic, readonly) NSColor *currentMonthOutlineColor;
 @property (nonatomic, readonly) NSColor *currentMonthTextColor;
@@ -48,3 +47,11 @@ extern Themer *Theme;
 + (instancetype)shared;
 
 @end
+
+// emacal's retro look: Geneva type, the Emacs purple, and 1pt boxes with a 1pt purple drop shadow.
+NSFont  *RetroFont(CGFloat size, BOOL bold);
+NSColor *RetroAccent(void);
+// #RRGGBB (or RRGGBB) <-> sRGB color. ColorFromHex returns nil for anything else.
+NSColor  *ColorFromHex(NSString *hex);
+NSString *HexFromColor(NSColor *color);
+void     RetroDrawBox(NSRect rect, NSColor *fill, BOOL flipped);

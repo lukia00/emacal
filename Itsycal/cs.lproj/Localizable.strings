@@ -1,11 +1,7 @@
-/* Heading for a source's reminder lists in Settings, e.g. iCloud Reminders */
-"%@ Reminders" = "%@ – připomínky";
 /* Last line of a long list of invitees in the event popover: the number of invitees not shown, e.g. 1,650 more */
 "%@ more" = "Další: %@";
 /* Last row of a calendar day's tooltip when not all of the day's events fit: the number of events not shown, e.g. 3 more */
 "%@ more events" = "Další: %@";
-/* VoiceOver label for the agenda's Overdue heading: Overdue, then the number of overdue reminders */
-"%@, %@" = "%@, %@";
 "1 day" = "1 den";
 "1 day before" = "1 den před";
 "1 day before (9 AM)" = "1 den před (9 AM)";
@@ -26,7 +22,7 @@
 "15 minutes before" = "15 minut předem";
 "30 minutes before" = "30 minut předem";
 "31 days" = "31 dnů";
-"About Itsycal" = "O aplikaci Itsycal";
+"About emacal" = "O aplikaci emacal";
 /* About prefs tab label */
 "About" = "O aplikaci";
 "Add Location or Video Call" = "Přidejte místo nebo videohovor";
@@ -44,9 +40,9 @@
 "Calendar" = "Kalendář";
 "Calendar access denied.
 
-Itsycal is more useful when it can display events from your calendars. You can change this setting in System Settings › Privacy & Security › Calendars" = "Přístup ke kalendáři byl odepřen.
+emacal is more useful when it can display events from your calendars. You can change this setting in System Settings › Privacy & Security › Calendars" = "Přístup ke kalendáři byl odepřen.
 
-Itsycal je užitečnější, pokud může zobrazovat události z vašich kalendářů. Toto nastavení můžete změnit v Nastavení systému › Soukromí a zabezpečení › Kalendáře";
+emacal je užitečnější, pokud může zobrazovat události z vašich kalendářů. Toto nastavení můžete změnit v Nastavení systému › Soukromí a zabezpečení › Kalendáře";
 "Calendar access was denied." = "Přístup ke kalendáři byl odepřen.";
 /* Accessibility description for menu bar icon showing a grid of days */
 "Calendar grid" = "Mřížka kalendáře";
@@ -54,9 +50,6 @@ Itsycal je užitečnější, pokud může zobrazovat události z vašich kalend
 /* Timer menu item; %@ is the time left, like 7:42 */
 "Cancel: %@" = "Zrušit: %@";
 "Check for Updates…" = "Vyhledat aktualizace…";
-/* Accessibility label for a reminder's checkbox in the event list */
-"Completed" = "Vyřízeno";
-"Copy" = "Kopírovat";
 "Copy Meeting Link" = "Kopírovat odkaz na schůzku";
 /* Dark theme name */
 "Dark Theme" = "Tmavé téma";
@@ -94,15 +87,15 @@ Itsycal je užitečnější, pokud může zobrazovat události z vašich kalend
 "Help…" = "Nápověda…";
 "Hide icon" = "Skrýt ikonu";
 "Highlight:" = "Zvýraznit:";
-"Itsycal cannot create a new event unless there is at least one calendar you have permission to modify." = "Itsycal nemůže vytvořit novou událost, pokud nemáte oprávnění k úpravám alespoň v jednom kalendáři.";
-/* Accessibility description for menu bar icon showing the Itsycal face */
-"Itsycal face" = "Obličej Itsycal";
-"Itsycal is more useful when you allow it to add events to your calendars. You can change this setting in System Settings › Privacy & Security › Calendars." = "Itsycal je užitečnější, pokud mu povolíte přidávat události do vašich kalendářů. Toto nastavení můžete změnit v Nastavení systému › Soukromí a zabezpečení › Kalendáře.";
-"Itsycal must be run from the Applications folder in order to work properly.
+"emacal cannot create a new event unless there is at least one calendar you have permission to modify." = "emacal nemůže vytvořit novou událost, pokud nemáte oprávnění k úpravám alespoň v jednom kalendáři.";
+/* Accessibility description for menu bar icon showing the emacal face */
+"emacal face" = "Obličej emacal";
+"emacal is more useful when you allow it to add events to your calendars. You can change this setting in System Settings › Privacy & Security › Calendars." = "emacal je užitečnější, pokud mu povolíte přidávat události do vašich kalendářů. Toto nastavení můžete změnit v Nastavení systému › Soukromí a zabezpečení › Kalendáře.";
+"emacal must be run from the Applications folder in order to work properly.
 
-Please quit Itsycal, move it to the Applications folder, and relaunch." = "Má-li Itsycal fungovat správně, je nutné jej spustit ze složky „Aplikace“.
+Please quit emacal, move it to the Applications folder, and relaunch." = "Má-li emacal fungovat správně, je nutné jej spustit ze složky „Aplikace“.
 
-Ukončete prosím Itsycal, přesuňte jej do složky „Aplikace“ a znovu jej spusťte.";
+Ukončete prosím emacal, přesuňte jej do složky „Aplikace“ a znovu jej spusťte.";
 /* Button in the event popover that joins the event's video meeting (Zoom, Teams, etc.) */
 "Join" = "Připojit";
 "Keyboard shortcut" = "Klávesová zkratka";
@@ -111,8 +104,6 @@ Ukončete prosím Itsycal, přesuňte jej do složky „Aplikace“ a znovu jej
 "Launch at login" = "Otevřít při přihlášení";
 /* Light theme name */
 "Light Theme" = "Světlé téma";
-"Mark as Completed" = "Označit jako vyřízené";
-"Mark as Incomplete" = "Označit jako nevyřízené";
 /* Medium text size */
 "Medium" = "Střední";
 "Menu Bar" = "Řádek nabídek";
@@ -121,7 +112,7 @@ Ukončete prosím Itsycal, přesuňte jej do složky „Aplikace“ a znovu jej
 /* Accessibility label for menu bar icon picker */
 "Menu bar icon" = "Ikona v řádku nabídek";
 "Monday" = "pondělí";
-"Move Itsycal to the Applications folder" = "Přesuňte Itsycal do složky Aplikace";
+"Move emacal to the Applications folder" = "Přesuňte emacal do složky Aplikace";
 /* Repeat ends never */
 "Never" = "Nikdy";
 "New Event" = "Nová událost";
@@ -138,30 +129,20 @@ Ukončete prosím Itsycal, přesuňte jej do složky „Aplikace“ a znovu jej
 "Outline current month" = "Ohraničit aktuální měsíc";
 /* Accessibility description for menu bar icon with the date in an outlined square */
 "Outlined date" = "Datum s obrysem";
-/* Heading of the agenda's section of overdue reminders */
-"Overdue" = "Po termínu";
-/* Tooltip for the pin button, which keeps Itsycal's window open */
-"Pin Itsycal" = "Přišpendlit Itsycal";
+/* Tooltip for the pin button, which keeps emacal's window open */
+"Pin emacal" = "Přišpendlit emacal";
 /* Tooltip for the calendar's button that shows the previous month */
 "Previous Month" = "Předchozí měsíc";
-"Quit Itsycal" = "Ukončit Itsycal";
-/* Heading in Settings before reminders access is granted */
-"Reminders" = "Připomínky";
-"Reminders access denied. You can change this setting in System Settings › Privacy & Security › Reminders" = "Přístup k připomínkám byl odepřen. Toto nastavení můžete změnit v Nastavení systému › Soukromí a zabezpečení › Připomínky";
-"Repeat:" = "Opakovat:";
+"Quit emacal" = "Ukončit emacal";
 "Saturday" = "sobota";
 "Save Event" = "Uložit událost";
 "Settings…" = "Nastavení…";
 "Show calendar weeks" = "Zobrazovat kalendářní týdny";
-"Show completed reminders" = "Zobrazovat vyřízené připomínky";
 "Show day of week in icon" = "Zobrazovat den týdne v ikoně";
 "Show days with no events" = "Zobrazovat dny bez událostí";
 "Show event dots" = "Zobrazovat tečky událostí";
 "Show event location" = "Zobrazovat místo události";
 "Show month in icon" = "Zobrazovat měsíc v ikoně";
-/* Settings checkbox for the agenda's Overdue section */
-"Show overdue reminders at the top" = "Zobrazovat připomínky po termínu nahoře";
-"Show Reminders…" = "Zobrazit připomínky…";
 /* Label for how many days the event list shows */
 "Show:" = "Zobrazit:";
 /* Accessibility label for text size control */
@@ -188,11 +169,16 @@ Ukončete prosím Itsycal, přesuňte jej do složky „Aplikace“ a znovu jej
 "Today" = "Dnes";
 "Top right of screen" = "Vpravo nahoře na obrazovce";
 "Tuesday" = "úterý";
-/* Tooltip for the pin button while Itsycal is pinned */
-"Unpin Itsycal" = "Odšpendlit Itsycal";
+/* Tooltip for the pin button while emacal is pinned */
+"Unpin emacal" = "Odšpendlit emacal";
 "Use colored dots" = "Používat barevné tečky";
 "Wednesday" = "středa";
 "Window position:" = "Umístění okna:";
 "You're deleting an event." = "Mažete událost.";
 /* Spanning event ends */
 "ends" = "končí";
+
+
+"Copy" = "Kopírovat";
+
+"Repeat:" = "Opakovat:";

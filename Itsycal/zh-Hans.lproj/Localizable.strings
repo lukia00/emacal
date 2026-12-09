@@ -1,11 +1,7 @@
-/* Heading for a source's reminder lists in Settings, e.g. iCloud Reminders */
-"%@ Reminders" = "%@ 提醒事项";
 /* Last line of a long list of invitees in the event popover: the number of invitees not shown, e.g. 1,650 more */
 "%@ more" = "还有 %@ 人";
 /* Last row of a calendar day's tooltip when not all of the day's events fit: the number of events not shown, e.g. 3 more */
 "%@ more events" = "还有 %@ 个";
-/* VoiceOver label for the agenda's Overdue heading: Overdue, then the number of overdue reminders */
-"%@, %@" = "%@，%@";
 "1 day" = "1 天";
 "1 day before" = "1 天前";
 "1 day before (9 AM)" = "1 天前（上午9时）";
@@ -26,7 +22,7 @@
 "15 minutes before" = "15 分钟前";
 "30 minutes before" = "30 分钟前";
 "31 days" = "31 天";
-"About Itsycal" = "关于 Itsycal";
+"About emacal" = "关于 emacal";
 /* About prefs tab label */
 "About" = "关于";
 "Add Location or Video Call" = "添加位置或视频通话";
@@ -44,9 +40,9 @@
 "Calendar" = "日历";
 "Calendar access denied.
 
-Itsycal is more useful when it can display events from your calendars. You can change this setting in System Settings › Privacy & Security › Calendars" = "日历访问被拒绝。
+emacal is more useful when it can display events from your calendars. You can change this setting in System Settings › Privacy & Security › Calendars" = "日历访问被拒绝。
 
-当 Itsycal 可以显示你的日历事件时会更好用。你可以在 “系统设置 › 隐私与安全 › 日历” 中更改此设置。";
+当 emacal 可以显示你的日历事件时会更好用。你可以在 “系统设置 › 隐私与安全 › 日历” 中更改此设置。";
 "Calendar access was denied." = "日历访问被拒绝。";
 /* Accessibility description for menu bar icon showing a grid of days */
 "Calendar grid" = "日历网格";
@@ -54,9 +50,6 @@ Itsycal is more useful when it can display events from your calendars. You can c
 /* Timer menu item; %@ is the time left, like 7:42 */
 "Cancel: %@" = "取消：%@";
 "Check for Updates…" = "检查更新…";
-/* Accessibility label for a reminder's checkbox in the event list */
-"Completed" = "已完成";
-"Copy" = "复制";
 "Copy Meeting Link" = "复制会议链接";
 /* Dark theme name */
 "Dark Theme" = "深色主题";
@@ -94,15 +87,15 @@ Itsycal is more useful when it can display events from your calendars. You can c
 "Help…" = "帮助…";
 "Hide icon" = "隐藏图标";
 "Highlight:" = "高亮：";
-"Itsycal cannot create a new event unless there is at least one calendar you have permission to modify." = "除非有至少一个有权限修改的日历，否则 Itsycal 无法创建新事件。";
-/* Accessibility description for menu bar icon showing the Itsycal face */
-"Itsycal face" = "Itsycal 笑脸";
-"Itsycal is more useful when you allow it to add events to your calendars. You can change this setting in System Settings › Privacy & Security › Calendars." = "当你允许 Itsycal 将事件添加到你的日历中时会更好用。你可以在 “系统设置 › 隐私与安全 › 日历” 中更改此设置。";
-"Itsycal must be run from the Applications folder in order to work properly.
+"emacal cannot create a new event unless there is at least one calendar you have permission to modify." = "除非有至少一个有权限修改的日历，否则 emacal 无法创建新事件。";
+/* Accessibility description for menu bar icon showing the emacal face */
+"emacal face" = "emacal 笑脸";
+"emacal is more useful when you allow it to add events to your calendars. You can change this setting in System Settings › Privacy & Security › Calendars." = "当你允许 emacal 将事件添加到你的日历中时会更好用。你可以在 “系统设置 › 隐私与安全 › 日历” 中更改此设置。";
+"emacal must be run from the Applications folder in order to work properly.
 
-Please quit Itsycal, move it to the Applications folder, and relaunch." = "必须从应用程序文件夹运行 Itsycal 才能正常工作。
+Please quit emacal, move it to the Applications folder, and relaunch." = "必须从应用程序文件夹运行 emacal 才能正常工作。
 
-请退出 Itsycal，将其移动到应用程序文件夹，然后重新启动。";
+请退出 emacal，将其移动到应用程序文件夹，然后重新启动。";
 /* Button in the event popover that joins the event's video meeting (Zoom, Teams, etc.) */
 "Join" = "加入";
 "Keyboard shortcut" = "键盘快捷键";
@@ -111,8 +104,6 @@ Please quit Itsycal, move it to the Applications folder, and relaunch." = "必�
 "Launch at login" = "登录时启动";
 /* Light theme name */
 "Light Theme" = "浅色主题";
-"Mark as Completed" = "标记为完成";
-"Mark as Incomplete" = "标记为未完成";
 /* Medium text size */
 "Medium" = "中";
 "Menu Bar" = "菜单栏";
@@ -121,7 +112,7 @@ Please quit Itsycal, move it to the Applications folder, and relaunch." = "必�
 /* Accessibility label for menu bar icon picker */
 "Menu bar icon" = "菜单栏图标";
 "Monday" = "星期一";
-"Move Itsycal to the Applications folder" = "将 Itsycal 移动到应用程序文件夹";
+"Move emacal to the Applications folder" = "将 emacal 移动到应用程序文件夹";
 /* Repeat ends never */
 "Never" = "从不";
 "New Event" = "新事件";
@@ -138,30 +129,20 @@ Please quit Itsycal, move it to the Applications folder, and relaunch." = "必�
 "Outline current month" = "为当前月份显示轮廓";
 /* Accessibility description for menu bar icon with the date in an outlined square */
 "Outlined date" = "空心日期";
-/* Heading of the agenda's section of overdue reminders */
-"Overdue" = "已过期";
-/* Tooltip for the pin button, which keeps Itsycal's window open */
-"Pin Itsycal" = "固定 Itsycal";
+/* Tooltip for the pin button, which keeps emacal's window open */
+"Pin emacal" = "固定 emacal";
 /* Tooltip for the calendar's button that shows the previous month */
 "Previous Month" = "上个月";
-"Quit Itsycal" = "退出 Itsycal";
-/* Heading in Settings before reminders access is granted */
-"Reminders" = "提醒事项";
-"Reminders access denied. You can change this setting in System Settings › Privacy & Security › Reminders" = "提醒事项访问被拒绝。你可以在 “系统设置 › 隐私与安全 › 提醒事项” 中更改此设置。";
-"Repeat:" = "重复：";
+"Quit emacal" = "退出 emacal";
 "Saturday" = "星期六";
 "Settings…" = "设置…";
 "Save Event" = "保存事件";
 "Show calendar weeks" = "显示日历周";
-"Show completed reminders" = "显示已完成的提醒事项";
 "Show day of week in icon" = "在图标中显示星期几";
 "Show days with no events" = "显示没有活动的日子";
 "Show event dots" = "显示事件圆点";
 "Show event location" = "显示事件位置";
 "Show month in icon" = "在图标中显示月份";
-/* Settings checkbox for the agenda's Overdue section */
-"Show overdue reminders at the top" = "在顶部显示已过期的提醒事项";
-"Show Reminders…" = "显示提醒事项…";
 /* Label for how many days the event list shows */
 "Show:" = "显示：";
 /* Accessibility label for text size control */
@@ -188,11 +169,16 @@ Please quit Itsycal, move it to the Applications folder, and relaunch." = "必�
 "Today" = "今天";
 "Top right of screen" = "屏幕右上角";
 "Tuesday" = "星期二";
-/* Tooltip for the pin button while Itsycal is pinned */
-"Unpin Itsycal" = "取消固定 Itsycal";
+/* Tooltip for the pin button while emacal is pinned */
+"Unpin emacal" = "取消固定 emacal";
 "Use colored dots" = "使用彩色圆点";
 "Wednesday" = "星期三";
 "Window position:" = "窗口位置：";
 "You're deleting an event." = "你正在删除事件。";
 /* Spanning event ends */
 "ends" = "结束时间";
+
+
+"Copy" = "复制";
+
+"Repeat:" = "重复：";

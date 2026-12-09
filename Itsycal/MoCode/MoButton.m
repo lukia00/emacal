@@ -25,7 +25,7 @@
         _hoverBox = [NSBox new];
         _hoverBox.boxType = NSBoxCustom;
         _hoverBox.borderWidth = 0;
-        _hoverBox.cornerRadius = 6;
+        _hoverBox.cornerRadius = 0;
         _hoverBox.alphaValue = 0.08;
         _hoverBox.fillColor = NSColor.clearColor;
         _hoverBox.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -138,9 +138,9 @@
             [NSColor colorWithWhite:0 alpha:alpha * 0.2],
             [NSColor colorWithWhite:0 alpha:0]
         ]];
-        NSBezierPath *fill = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 2, 2) xRadius:4 yRadius:4];
+        NSBezierPath *fill = [NSBezierPath bezierPathWithRect:NSInsetRect(self.bounds, 2, 2)];
         [g drawInBezierPath:fill angle:self.isFlipped ? 90 : -90];
-        NSBezierPath *stroke = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 2.5, 2.5) xRadius:3.5 yRadius:3.5];
+        NSBezierPath *stroke = [NSBezierPath bezierPathWithRect:NSInsetRect(self.bounds, 2.5, 2.5)];
         [[NSColor colorWithWhite:0 alpha:alpha * 0.2] setStroke];
         [stroke stroke];
     }
