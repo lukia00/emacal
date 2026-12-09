@@ -79,8 +79,12 @@ static NSString *TodoString(NSDictionary *d, NSString *key)
     const CGFloat width = 260, inset = 12, maxHeight = 380;
     NSColor *accent = [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
         BOOL dark = [appearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] == NSAppearanceNameDarkAqua;
-        return dark ? [NSColor colorWithSRGBRed:0xF4/255.0 green:0xAF/255.0 blue:0xC4/255.0 alpha:1]
-                    : [NSColor colorWithSRGBRed:0xD9/255.0 green:0x66/255.0 blue:0x8C/255.0 alpha:1];
+        NSColor *color = OrgColor();
+        // The default pink is too light on white; it has its own darker shade.
+        if (!dark && [HexFromColor(color) isEqualToString:@"#F4AFC4"]) {
+            return [NSColor colorWithSRGBRed:0xD9/255.0 green:0x66/255.0 blue:0x8C/255.0 alpha:1];
+        }
+        return color;
     }];
 
     TodoStackView *stack = [TodoStackView new];

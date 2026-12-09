@@ -6,6 +6,14 @@ emacal reads the `SCHEDULED` and `DEADLINE` dates in your `.org` files and puts 
 
 emacal is a fork of [Itsycal](https://github.com/sfsam/Itsycal) by Sanjay Madan, restyled with a small 90s pixel look.
 
+<p align="center">
+  <img src="docs/screenshot-light.png" width="240" alt="emacal calendar window, light theme">
+  &nbsp;&nbsp;
+  <img src="docs/screenshot-dark.png" width="240" alt="emacal calendar window, dark theme">
+</p>
+
+Pink items come from Org files (`TODO`, `DONE`, priorities, habits); blue and green are calendar events.
+
 ## Features
 
 - Org entries with `SCHEDULED` / `DEADLINE` dates shown on their days, in pink
@@ -56,6 +64,7 @@ Open **Settings** (gear button in the calendar window).
   - Leave it empty to show only the icon.
 - **General → Text color**: the menu bar clock's color. *Auto* (default) follows the menu bar: white on a dark one, black on a light one. Pick a color or type `#RRGGBB` to fix it.
 - **Org → Folder**: the folder with your `.org` files. Default: `~/org`.
+- **Org → Color**: the color of Org entries in the calendar and lists. *Pink* is the default; pick a color or type `#RRGGBB`.
 - **Org → Open in**: what opens when you click an entry's file name.
   - *Default app* (default): whichever app opens `.org` files in Finder
   - *Emacs in Terminal* / *Emacs in Ghostty*: `emacs -nw +LINE file` in a new tab, using the same Emacs that emacal found

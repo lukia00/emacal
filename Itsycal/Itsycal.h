@@ -26,6 +26,7 @@ extern NSString * const kAllowOutsideApplicationsFolder;
 extern NSString * const kClockFormat;
 extern NSString * const kOrgDirectory;
 extern NSString * const kMenubarTextColor;
+extern NSString * const kOrgColor;
 extern NSString * const kOrgOpenWith;
 extern NSString * const kHideIcon;
 extern NSString * const kShowLocation;

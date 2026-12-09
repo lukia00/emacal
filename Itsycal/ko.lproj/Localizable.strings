@@ -196,3 +196,7 @@ emacal을 종료한 뒤 응용 프로그램 폴더로 옮기고 다시 열어 �
 "This folder doesn't exist. Choose your Org folder." = "폴더가 없습니다. Org 폴더를 선택하세요.";
 
 "No .org files directly in this folder." = "이 폴더 바로 아래에 .org 파일이 없습니다.";
+
+"Color" = "색";
+
+"Pink" = "분홍";

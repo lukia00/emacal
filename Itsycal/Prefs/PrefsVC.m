@@ -260,9 +260,7 @@ static void BindToDefault(NSView *view, NSString *binding, NSString *key, NSDict
     NSArray<NSControl *> *_eventControls;
     NSPopUpButton *_orgFolder;
     NSTextField *_orgStatus;
-    PixelToggle *_textColorAuto;
-    NSColorWell *_textColorWell;
-    NSTextField *_textColorHex;
+    NSMutableDictionary<NSString *, NSArray *> *_colorRows; // key -> @[reset toggle, well, hex field]
 }
 
 - (NSView *)row:(NSString *)label control:(NSView *)control
@@ -347,28 +345,7 @@ static void BindToDefault(NSView *view, NSString *binding, NSString *key, NSDict
     [stack addArrangedSubview:helpRow];
     [stack setCustomSpacing:12 afterView:helpRow];
 
-    _textColorWell = [NSColorWell colorWellWithStyle:NSColorWellStyleMinimal];
-    _textColorWell.supportsAlpha = NO;
-    _textColorWell.target = self;
-    _textColorWell.action = @selector(textColorWellChanged:);
-    [_textColorWell.widthAnchor constraintEqualToConstant:36].active = YES;
-    [_textColorWell.heightAnchor constraintEqualToConstant:20].active = YES;
-    _textColorHex = [NSTextField textFieldWithString:@""];
-    _textColorHex.font = RetroFont(12, NO);
-    _textColorHex.bezeled = NO;
-    _textColorHex.bordered = NO;
-    _textColorHex.drawsBackground = NO;
-    _textColorHex.focusRingType = NSFocusRingTypeNone;
-    _textColorHex.placeholderString = @"#RRGGBB";
-    _textColorHex.usesSingleLineMode = YES;
-    _textColorHex.target = self;
-    _textColorHex.action = @selector(textColorHexChanged:);
-    PixelFrame *hexFrame = [PixelFrame frameWithContent:_textColorHex inset:NSEdgeInsetsMake(3, 5, 3, 5)];
-    [hexFrame.widthAnchor constraintEqualToConstant:80].active = YES;
-    _textColorAuto = [PixelToggle toggleWithTitle:NSLocalizedString(@"Auto", @"") width:52 target:self action:@selector(textColorAutoClicked:)];
-    NSStackView *textColor = [NSStackView stackViewWithViews:@[_textColorAuto, _textColorWell, hexFrame]];
-    textColor.spacing = 8;
-    [stack addArrangedSubview:[self row:NSLocalizedString(@"Text color", @"") control:textColor]];
+    [stack addArrangedSubview:[self row:NSLocalizedString(@"Text color", @"") control:[self colorRowForKey:kMenubarTextColor resetTitle:NSLocalizedString(@"Auto", @"")]]];
 
     gap();
 
@@ -470,6 +447,7 @@ static void BindToDefault(NSView *view, NSString *binding, NSString *key, NSDict
                                                       NSLocalizedString(@"Emacs in Ghostty", @"")]];
     BindToDefault(openWith, @"selectedIndex", kOrgOpenWith, nil);
     [stack addArrangedSubview:[self row:NSLocalizedString(@"Open in", @"") control:openWith]];
+    [stack addArrangedSubview:[self row:NSLocalizedString(@"Color", @"") control:[self colorRowForKey:kOrgColor resetTitle:NSLocalizedString(@"Pink", @"")]]];
 
     NSView *v = [NSView new];
     [v addSubview:stack];
@@ -495,7 +473,7 @@ static void BindToDefault(NSView *view, NSString *binding, NSString *key, NSDict
     [self updateTheme];
     [self updateWeekStart];
     [self updateOrgFolder];
-    [self updateTextColor];
+    for (NSString *key in _colorRows) [self updateColorRow:key];
     _sourcesAndCalendars = [self.ec sourcesAndCalendars];
     for (NSControl *c in _eventControls) c.enabled = self.ec.calendarAccessGranted;
     [_calendarsTV reloadData];
@@ -532,35 +510,70 @@ static void BindToDefault(NSView *view, NSString *binding, NSString *key, NSDict
     [self updateTheme];
 }
 
-- (void)updateTextColor
+// A color setting: a toggle for the default (which may be no color at
+// all, as for Auto), a color well, and a #RRGGBB field.
+- (NSView *)colorRowForKey:(NSString *)key resetTitle:(NSString *)resetTitle
 {
-    NSColor *color = ColorFromHex([NSUserDefaults.standardUserDefaults stringForKey:kMenubarTextColor]);
-    _textColorAuto.state = color ? NSControlStateValueOff : NSControlStateValueOn;
-    _textColorWell.color = color ?: NSColor.labelColor;
-    _textColorHex.stringValue = color ? HexFromColor(color) : @"";
+    PixelToggle *reset = [PixelToggle toggleWithTitle:resetTitle width:52 target:self action:@selector(colorResetClicked:)];
+    NSColorWell *well = [NSColorWell colorWellWithStyle:NSColorWellStyleMinimal];
+    well.supportsAlpha = NO;
+    well.target = self;
+    well.action = @selector(colorWellChanged:);
+    [well.widthAnchor constraintEqualToConstant:36].active = YES;
+    [well.heightAnchor constraintEqualToConstant:20].active = YES;
+    NSTextField *hex = [NSTextField textFieldWithString:@""];
+    hex.font = RetroFont(12, NO);
+    hex.bezeled = NO;
+    hex.bordered = NO;
+    hex.drawsBackground = NO;
+    hex.focusRingType = NSFocusRingTypeNone;
+    hex.placeholderString = @"#RRGGBB";
+    hex.usesSingleLineMode = YES;
+    hex.target = self;
+    hex.action = @selector(colorHexChanged:);
+    PixelFrame *hexFrame = [PixelFrame frameWithContent:hex inset:NSEdgeInsetsMake(3, 5, 3, 5)];
+    [hexFrame.widthAnchor constraintEqualToConstant:80].active = YES;
+    reset.identifier = well.identifier = hex.identifier = key;
+    if (!_colorRows) _colorRows = [NSMutableDictionary new];
+    _colorRows[key] = @[reset, well, hex];
+    NSStackView *row = [NSStackView stackViewWithViews:@[reset, well, hexFrame]];
+    row.spacing = 8;
+    return row;
 }
 
-- (void)textColorAutoClicked:(PixelToggle *)sender
+- (void)updateColorRow:(NSString *)key
 {
-    [NSUserDefaults.standardUserDefaults setObject:@"" forKey:kMenubarTextColor];
-    [self updateTextColor];
+    NSString *def = [NSUserDefaults.standardUserDefaults volatileDomainForName:NSRegistrationDomain][key];
+    NSColor *defColor = ColorFromHex(def);
+    NSColor *color = ColorFromHex([NSUserDefaults.standardUserDefaults stringForKey:key]);
+    BOOL isDefault = !color || (defColor && [HexFromColor(color) isEqualToString:HexFromColor(defColor)]);
+    PixelToggle *reset = _colorRows[key][0];
+    NSColorWell *well = _colorRows[key][1];
+    NSTextField *hex = _colorRows[key][2];
+    reset.state = isDefault ? NSControlStateValueOn : NSControlStateValueOff;
+    well.color = color ?: NSColor.labelColor;
+    hex.stringValue = color ? HexFromColor(color) : @"";
 }
 
-- (void)textColorWellChanged:(NSColorWell *)sender
+- (void)colorResetClicked:(NSControl *)sender
 {
-    NSString *hex = HexFromColor(sender.color);
-    [NSUserDefaults.standardUserDefaults setObject:hex forKey:kMenubarTextColor];
-    [self updateTextColor];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:sender.identifier];
+    [self updateColorRow:sender.identifier];
 }
 
-- (void)textColorHexChanged:(NSTextField *)sender
+- (void)colorWellChanged:(NSColorWell *)sender
+{
+    [NSUserDefaults.standardUserDefaults setObject:HexFromColor(sender.color) forKey:sender.identifier];
+    [self updateColorRow:sender.identifier];
+}
+
+- (void)colorHexChanged:(NSTextField *)sender
 {
     NSString *text = [sender.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
     NSColor *color = ColorFromHex(text);
-    if (color || text.length == 0) {
-        [NSUserDefaults.standardUserDefaults setObject:color ? HexFromColor(color) : @"" forKey:kMenubarTextColor];
-    }
-    [self updateTextColor];
+    if (color) [NSUserDefaults.standardUserDefaults setObject:HexFromColor(color) forKey:sender.identifier];
+    else if (text.length == 0) [NSUserDefaults.standardUserDefaults removeObjectForKey:sender.identifier];
+    [self updateColorRow:sender.identifier];
 }
 
 - (void)updateOrgFolder

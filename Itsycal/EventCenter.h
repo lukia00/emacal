@@ -20,6 +20,8 @@
 
 // The emacs binary emacal runs, or nil if none is found.
 NSString *OrgEmacsPath(void);
+// The color of Org entries, from Settings.
+NSColor *OrgColor(void);
 
 @interface EventCenter : NSObject
 

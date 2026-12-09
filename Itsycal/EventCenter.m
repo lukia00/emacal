@@ -13,6 +13,7 @@
 #import <AppKit/NSGraphics.h>
 #import "EventCenter.h"
 #import "Itsycal.h"
+#import "Themer.h"
 
 // NSUserDefaults key for array of selected calendar IDs.
 static NSString *kSelectedCalendars = @"SelectedCalendars";
@@ -107,7 +108,10 @@ static EventMaker EventMakerForEvent(EKEvent *event); // see below
 
 - (void)dealloc {
     [self _stopOrgStream];
-    if (_orgTimer) [NSUserDefaults.standardUserDefaults removeObserver:self forKeyPath:kOrgDirectory];
+    if (_orgTimer) {
+        [NSUserDefaults.standardUserDefaults removeObserver:self forKeyPath:kOrgDirectory];
+        [NSUserDefaults.standardUserDefaults removeObserver:self forKeyPath:kOrgColor];
+    }
     [_orgTimer invalidate];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
@@ -514,6 +518,12 @@ NSString *OrgEmacsPath(void)
 static NSString *OrgDirectory(void)    { return OrgPref(kOrgDirectory, @"~/org"); }
 static NSString *OrgExportScript(void) { return OrgPref(@"EmacalExportScript", [NSBundle.mainBundle pathForResource:@"emacal-export" ofType:@"el"]); }
 
+NSColor *OrgColor(void)
+{
+    return ColorFromHex([NSUserDefaults.standardUserDefaults stringForKey:kOrgColor])
+        ?: [NSColor colorWithSRGBRed:0xF4/255.0 green:0xAF/255.0 blue:0xC4/255.0 alpha:1];
+}
+
 static NSString *OrgCachePath(void)
 {
     NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
@@ -532,13 +542,14 @@ static void OrgDirectoryChanged(ConstFSEventStreamRef stream, void *context, siz
     _orgQueue = dispatch_queue_create("com.mowglii.Itsycal.orgQueue", DISPATCH_QUEUE_SERIAL);
     _orgCalendar = [EKCalendar calendarForEntityType:EKEntityTypeEvent eventStore:_store];
     _orgCalendar.title = @"Org";
-    _orgCalendar.color = [NSColor colorWithSRGBRed:0xF4/255.0 green:0xAF/255.0 blue:0xC4/255.0 alpha:1];
+    _orgCalendar.color = OrgColor();
 
     dispatch_async(_orgQueue, ^{
         [self _loadOrgEntriesFromPath:OrgCachePath()];
     });
     [self _watchOrgDirectory];
     [NSUserDefaults.standardUserDefaults addObserver:self forKeyPath:kOrgDirectory options:0 context:NULL];
+    [NSUserDefaults.standardUserDefaults addObserver:self forKeyPath:kOrgColor options:0 context:NULL];
 
     // Habits move to the new day, and edits made while the Mac slept
     // or on another device may not raise file events.
@@ -578,6 +589,12 @@ static void OrgDirectoryChanged(ConstFSEventStreamRef stream, void *context, siz
 {
     if ([keyPath isEqualToString:kOrgDirectory]) {
         dispatch_async(dispatch_get_main_queue(), ^{ [self _watchOrgDirectory]; });
+    }
+    else if ([keyPath isEqualToString:kOrgColor]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self->_orgCalendar.color = OrgColor();
+            [self.delegate eventCenterEventsChanged];
+        });
     }
 }
 
