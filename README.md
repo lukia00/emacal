@@ -25,6 +25,7 @@ Pink items come from Org files (`TODO`, `DONE`, priorities, habits); blue and gr
 
 ## Requirements
 
+- Mac with Apple Silicon (M1 or later)
 - macOS 27 or later
 - Emacs 29 or later, installed at one of:
   - `/opt/homebrew/bin/emacs` or `/usr/local/bin/emacs` (Homebrew)
@@ -34,7 +35,23 @@ Pink items come from Org files (`TODO`, `DONE`, priorities, habits); blue and gr
 
 ## Install
 
-1. Download `emacal.zip` from [Releases](../../releases) and unzip it.
+There are two ways. Either way, allow Calendar access when emacal first asks.
+
+### Option A: Homebrew
+
+```sh
+brew tap lukia00/tap
+brew trust lukia00/tap
+brew install --cask emacal
+```
+
+`brew trust` is needed once: Homebrew only loads casks from third-party taps you have trusted. Homebrew also clears the quarantine flag for you, so the app opens without the Gatekeeper warning.
+
+Update with `brew upgrade --cask emacal`. Uninstall with `brew uninstall --cask emacal` (add `--zap` to also remove settings).
+
+### Option B: Download from Releases
+
+1. Download `emacal.zip` from the [latest release](../../releases/latest) and unzip it.
 2. Move `emacal.app` to `/Applications`.
 3. The app is not notarized by Apple, so macOS blocks the first launch. Either right-click the app → **Open** → **Open**, or run:
 
@@ -42,7 +59,7 @@ Pink items come from Org files (`TODO`, `DONE`, priorities, habits); blue and gr
    xattr -dr com.apple.quarantine /Applications/emacal.app
    ```
 
-4. Allow Calendar access when asked.
+To update, download the new zip and replace the app.
 
 ## First launch
 
