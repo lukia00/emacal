@@ -24,6 +24,7 @@ NSString * const kClockFormat = @"ClockFormat";
 NSString * const kOrgDirectory = @"EmacalOrgDirectory";
 NSString * const kOrgColor = @"EmacalOrgColor"; // #RRGGBB
 NSString * const kMenubarTextColor = @"MenubarTextColor"; // #RRGGBB, or empty to follow the menu bar
+NSString * const kMenubarTextBold = @"MenubarTextBold";
 NSString * const kOrgOpenWith = @"EmacalOpenOrgFilesWith"; // Default app=0, Emacs in Terminal=1, Emacs in Ghostty=2
 NSString * const kHideIcon = @"HideIcon";
 NSString * const kShowLocation = @"ShowLocation";

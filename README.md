@@ -79,7 +79,7 @@ Open **Settings** (gear button in the calendar window).
   - `E d MMM h:mm a` → `Wed 9 Dec 7:14 PM`
   - `HH:mm (w)yyyy-MM-dd` → `19:14 (50)2026-12-09`
   - Leave it empty to show only the icon.
-- **General → Text color**: the menu bar clock's color. *Auto* (default) follows the menu bar: white on a dark one, black on a light one. Pick a color or type `#RRGGBB` to fix it.
+- **General → Text color**: the menu bar clock's color. *Auto* (default) follows the menu bar: white on a dark one, black on a light one. Pick a color or type `#RRGGBB` to fix it. *Bold* makes the text bold.
 - **Org → Folder**: the folder with your `.org` files. Default: `~/org`.
 - **Org → Color**: the color of Org entries in the calendar and lists. *Pink* is the default; pick a color or type `#RRGGBB`.
 - **Org → Open in**: what opens when you click an entry's file name.

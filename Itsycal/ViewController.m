@@ -31,7 +31,8 @@ static NSArray<NSString *> *ObservedDefaultsKeys(void)
 {
     return @[kShowEventDays, kMenuBarIconType, kShowMonthInIcon, kShowDayOfWeekInIcon,
               kShowDaysWithNoEventsInAgenda, kShowMeetingIndicator, kHideIcon,
-              kBaselineOffset, kClockFormat, kWindowPosition, kMenubarTextColor];
+              kBaselineOffset, kClockFormat, kWindowPosition, kMenubarTextColor,
+              kMenubarTextBold];
 }
 
 // One of a day's dot colors, for -dotColorsForDate:useColor:.
@@ -769,6 +770,12 @@ static NSString *TodoString(NSDictionary *d, NSString *key)
         // No color means the system's, which follows the menu bar's appearance.
         NSColor *textColor = ColorFromHex([defaults stringForKey:kMenubarTextColor]);
         if (textColor) attributes[NSForegroundColorAttributeName] = textColor;
+        if ([defaults boolForKey:kMenubarTextBold]) {
+            CGFloat size = _statusItem.button.font.pointSize;
+            attributes[NSFontAttributeName] = _clockUsesSeconds
+                ? [NSFont monospacedDigitSystemFontOfSize:size weight:NSFontWeightBold]
+                : [NSFont systemFontOfSize:size weight:NSFontWeightBold];
+        }
         _statusItem.button.attributedTitle = [[NSAttributedString alloc] initWithString:buttonText attributes:attributes];
     }
     _statusItem.button.accessibilityTitle = accessibilityTitle;
@@ -782,14 +789,18 @@ static NSString *TodoString(NSDictionary *d, NSString *key)
     // slightly shifting in the menubar when time changes due to the
     // different widths of digits in the proportional font.
     static NSStatusBarButton *dummyButton = nil;
+    static NSFont *monoFont = nil;
     if (_clockFormat && !_clockUsesSeconds) {
         if (!dummyButton) {
             NSFontDescriptor *monoFontDesc = [[_statusItem.button.font fontDescriptor] fontDescriptorByAddingAttributes:@{NSFontFeatureSettingsAttribute: @[@{NSFontFeatureTypeIdentifierKey: @(kNumberSpacingType), NSFontFeatureSelectorIdentifierKey: @(kMonospacedNumbersSelector)}]}];
             dummyButton = [NSStatusBarButton new];
-            dummyButton.font = [NSFont fontWithDescriptor:monoFontDesc size:0];
+            monoFont = [NSFont fontWithDescriptor:monoFontDesc size:0];
         }
         // Same logic as -updateMenubarIcon to set up dummyButton
         NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+        dummyButton.font = [defaults boolForKey:kMenubarTextBold]
+            ? [NSFont monospacedDigitSystemFontOfSize:monoFont.pointSize weight:NSFontWeightBold]
+            : monoFont;
         if ([defaults boolForKey:kHideIcon]) {
             if ([defaults boolForKey:kShowMeetingIndicator] && _shouldShowMeetingIndicator) {
                 dummyButton.image = [NSImage imageNamed:@"meetSolid"];
@@ -1730,7 +1741,8 @@ static const char *kPixelDigits[10][9] = {
              [keyPath isEqualToString:kShowMeetingIndicator] ||
              [keyPath isEqualToString:kHideIcon] ||
              [keyPath isEqualToString:kBaselineOffset] ||
-             [keyPath isEqualToString:kMenubarTextColor]) {
+             [keyPath isEqualToString:kMenubarTextColor] ||
+             [keyPath isEqualToString:kMenubarTextBold]) {
         [self updateMenubarIcon];
     }
     else if ([keyPath isEqualToString:kClockFormat]) {

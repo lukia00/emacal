@@ -345,7 +345,11 @@ static void BindToDefault(NSView *view, NSString *binding, NSString *key, NSDict
     [stack addArrangedSubview:helpRow];
     [stack setCustomSpacing:12 afterView:helpRow];
 
-    [stack addArrangedSubview:[self row:NSLocalizedString(@"Text color", @"") control:[self colorRowForKey:kMenubarTextColor resetTitle:NSLocalizedString(@"Auto", @"")]]];
+    NSStackView *textColor = [self colorRowForKey:kMenubarTextColor resetTitle:NSLocalizedString(@"Auto", @"")];
+    PixelToggle *bold = [PixelToggle toggleWithTitle:NSLocalizedString(@"Bold", @"") width:44 target:nil action:nil];
+    BindToDefault(bold, @"value", kMenubarTextBold, nil);
+    [textColor addArrangedSubview:bold];
+    [stack addArrangedSubview:[self row:NSLocalizedString(@"Text color", @"") control:textColor]];
 
     gap();
 
@@ -512,7 +516,7 @@ static void BindToDefault(NSView *view, NSString *binding, NSString *key, NSDict
 
 // A color setting: a toggle for the default (which may be no color at
 // all, as for Auto), a color well, and a #RRGGBB field.
-- (NSView *)colorRowForKey:(NSString *)key resetTitle:(NSString *)resetTitle
+- (NSStackView *)colorRowForKey:(NSString *)key resetTitle:(NSString *)resetTitle
 {
     PixelToggle *reset = [PixelToggle toggleWithTitle:resetTitle width:52 target:self action:@selector(colorResetClicked:)];
     NSColorWell *well = [NSColorWell colorWellWithStyle:NSColorWellStyleMinimal];

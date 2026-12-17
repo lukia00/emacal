@@ -54,6 +54,7 @@
         kWindowPosition:       @(WindowPositionBelowMenuBarIcon),
         kOrgDirectory:         @"~/org",
         kMenubarTextColor:     @"",
+        kMenubarTextBold:      @(NO),
         kOrgColor:             @"#F4AFC4",
         kOrgOpenWith:          @0,
         // Disable AppKit's scroll edge effect (macOS 27), which draws a
