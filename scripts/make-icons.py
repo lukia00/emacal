@@ -98,23 +98,6 @@ def camera(outline=False):
     if outline: g.r(12, 7, 13, 8, T); g.r(12, 6, 12, 9, B)
     return g.im
 
-DIGITS = {
- "0": [".###.", "##.##", "##.##", "##.##", "##.##", "##.##", "##.##", "##.##", ".###."],
- "1": ["..##.", ".###.", "..##.", "..##.", "..##.", "..##.", "..##.", "..##.", ".####"],
- "2": [".###.", "##.##", "...##", "...##", "..##.", ".##..", "##...", "##...", "#####"],
-}
-
-def menubar_date(outline):
-    g = G(21, 16)
-    x0, x1 = 2, 18
-    if outline:
-        g.r(x0+1, 0, x1-1, 0, B); g.r(x0+1, 15, x1-1, 15, B); g.r(x0, 1, x0, 14, B); g.r(x1, 1, x1, 14, B)
-        c = B
-    else:
-        g.r(x0+1, 0, x1-1, 15, B); g.r(x0, 1, x1, 14, B); c = T
-    g.rows(DIGITS["2"], 5, 3, c); g.rows(DIGITS["1"], 11, 3, c)
-    return g.im
-
 def menubar_grid():
     g = G(21, 16)
     g.r(3, 1, 17, 1, B); g.r(3, 14, 17, 14, B); g.r(2, 2, 2, 13, B); g.r(18, 2, 18, 13, B)
@@ -159,7 +142,6 @@ sets = {
     "btnNext": arrow(True), "btnNextAlt": arrow(True),
     "btnToday": dot(), "btnTodayAlt": dot(True),
     "meetSolid": camera(), "meetOutline": camera(True),
-    "menubaricon0": menubar_date(False), "menubaricon1": menubar_date(True),
     "menubaricon2": menubar_grid(), "menubaricon3": menubar_face(),
 }
 

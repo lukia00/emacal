@@ -11,7 +11,6 @@
 #import "MoDate.h"
 
 // NSUserDefaults keys
-extern NSString * const kPinItsycal;
 extern NSString * const kShowEventDays;
 extern NSString * const kShowWeeks;
 extern NSString * const kWeekStartDOW;

@@ -827,7 +827,6 @@ static NSString *TodoString(NSDictionary *d, NSString *key)
     }
 }
 
-// Must match DIGITS in scripts/make-icons.py so the Appearance picker previews look like the live icon.
 static const char *kPixelDigits[10][9] = {
     {".###.", "##.##", "##.##", "##.##", "##.##", "##.##", "##.##", "##.##", ".###."},
     {"..##.", ".###.", "..##.", "..##.", "..##.", "..##.", "..##.", "..##.", ".####"},

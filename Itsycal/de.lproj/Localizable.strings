@@ -22,48 +22,27 @@
 "15 minutes before" = "15 Minuten vorher";
 "30 minutes before" = "30 Minuten vorher";
 "31 days" = "31 Tage";
-"About emacal" = "Über emacal";
-/* About prefs tab label */
-"About" = "Über emacal";
 "Add Location or Video Call" = "Standort oder Videoanruf hinzufügen";
 "Add Notes" = "Notizen hinzufügen";
 "Add URL" = "URL hinzufügen";
 "Alert:" = "Warnhinweis:";
 "All-day:" = "Ganztägig:";
-/* Appearance prefs tab label */
-"Appearance" = "Erscheinungsbild";
 "Are you sure you want to delete this event?" = "Sind Sie sicher, dass Sie dieses Ereignis entfernen möchten?";
 "At time of event" = "Bei Ereignisstart";
-"Automatically check for updates" = "Automatisch nach Aktualisierung suchen";
-"Beep beep on the hour" = "Ton zur vollen Stunde";
-"Below menu bar icon" = "Unter dem Menüleistensymbol";
 "Calendar" = "Kalender";
-"Calendar access denied.
-
-emacal is more useful when it can display events from your calendars. You can change this setting in System Settings › Privacy & Security › Calendars" = "Kalenderzugriff verweigert.
-
-emacal ist nützlicher, wenn es Ereignisse aus Ihren Kalendern anzeigen kann. Sie können diese Einstellung unter Systemeinstellungen › Datenschutz & Sicherheit › Kalender anpassen.";
 "Calendar access was denied." = "Kalenderzugriff verweigert.";
-/* Accessibility description for menu bar icon showing a grid of days */
-"Calendar grid" = "Kalenderraster";
 "Cancel" = "Abbrechen";
 /* Timer menu item; %@ is the time left, like 7:42 */
 "Cancel: %@" = "Abbrechen: %@";
-"Check for Updates…" = "Nach Updates suchen …";
 "Copy Meeting Link" = "Meeting-Link kopieren";
-/* Dark theme name */
-"Dark Theme" = "Dunkles Design";
 "Date & Time…" = "Datum & Uhrzeit …";
-"Datetime pattern" = "Datum & Zeit Muster";
 "Delete…" = "Löschen …";
 "Delete All Future Events" = "Alle zukünftigen Ereignisse löschen";
 "Delete Only This Event" = "Nur dieses Ereignis löschen";
 "Delete This Event" = "Löschen";
 "Do you want to delete this and all future occurrences of this event, or only the selected occurrence?" = "Möchtest du dieses und alle zukünftigen Vorkommen dieses Ereignisses löschen oder nur das ausgewählte Vorkommen?";
-"Donate" = "Spenden";
 "End Repeat:" = "Beenden:";
 "Ends:" = "Bis:";
-"Event List" = "Ereignisliste";
 /* Events prefs tab label */
 "Events" = "Ereignisse";
 "Every %zd Days" = "Alle %zd Tage";
@@ -74,22 +53,11 @@ emacal ist nützlicher, wenn es Ereignisse aus Ihren Kalendern anzeigen kann. Si
 "Every Month" = "Monatlich";
 "Every Week" = "Wöchentlich";
 "Every Year" = "Jährlich";
-/* Accessibility description for menu bar icon with the date in a filled square */
-"Filled date" = "Datum, gefüllt";
-"First day of week:" = "Erster Wochentag:";
-"Follow" = "Folgen Sie";
 "Friday" = "Freitag";
 /* General prefs tab label */
 "General" = "Allgemein";
-"Go to Date…" = "Datum anzeigen …";
 "Go to date" = "Datum anzeigen";
-"Help" = "Hilfe";
-"Help…" = "Hilfe …";
-"Hide icon" = "Menüleistensymbol verbergen";
-"Highlight:" = "Hervorheben:";
 "emacal cannot create a new event unless there is at least one calendar you have permission to modify." = "emacal kann kein neues Ereignis erstellen, wenn es keinen Kalender gibt, den Sie bearbeiten dürfen.";
-/* Accessibility description for menu bar icon showing the emacal face */
-"emacal face" = "emacal-Gesicht";
 "emacal is more useful when you allow it to add events to your calendars. You can change this setting in System Settings › Privacy & Security › Calendars." = "emacal ist nützlicher, wenn Sie ihm erlauben, Ereignisse zu Ihren Kalendern hinzuzufügen. Sie können diese Einstellung unter Systemeinstellungen › Datenschutz & Sicherheit › Kalender anpassen.";
 "emacal must be run from the Applications folder in order to work properly.
 
@@ -98,19 +66,7 @@ Please quit emacal, move it to the Applications folder, and relaunch." = "emacal
 Bitte beenden Sie emacal, es in den Programme-Ordner zu verschieben, und erneut starten.";
 /* Button in the event popover that joins the event's video meeting (Zoom, Teams, etc.) */
 "Join" = "Beitreten";
-"Keyboard shortcut" = "Tastaturkurzbefehl";
-/* Large text size */
-"Large" = "Groß";
 "Launch at login" = "Starte emacal bei der Anmeldung";
-/* Light theme name */
-"Light Theme" = "Helles Design";
-/* Medium text size */
-"Medium" = "Mittel";
-"Menu Bar" = "Menüleiste";
-/* Accessibility label for menu bar datetime pattern text field */
-"Menu bar date and time pattern" = "Datum & Zeit Muster der Menüleiste";
-/* Accessibility label for menu bar icon picker */
-"Menu bar icon" = "Menüleistensymbol";
 "Monday" = "Montag";
 "Move emacal to the Applications folder" = "In den Programme-Ordner emacal verschieben";
 /* Repeat ends never */
@@ -125,38 +81,21 @@ Bitte beenden Sie emacal, es in den Programme-Ordner zu verschieben, und erneut 
 "On Date" = "Datum";
 "On day of event (9 AM)" = "Gleicher Tag (9 Uhr)";
 "Open Calendar" = "Kalender öffnen";
-"Options" = "Optionen";
-"Outline current month" = "Aktuellen Monat umranden";
-/* Accessibility description for menu bar icon with the date in an outlined square */
-"Outlined date" = "Datum, umrandet";
-/* Tooltip for the pin button, which keeps emacal's window open */
-"Pin emacal" = "emacal soll sichtbar bleiben";
 /* Tooltip for the calendar's button that shows the previous month */
 "Previous Month" = "Vorheriger Monat";
 "Quit emacal" = "emacal beenden";
 "Saturday" = "Samstag";
 "Save Event" = "Ereignis sichern";
 "Settings…" = "Einstellungen …";
-"Show calendar weeks" = "Kalenderwoche anzeigen";
-"Show day of week in icon" = "Menüleistensymbol zeigt Wochentag";
 "Show days with no events" = "Tage ohne Veranstaltungen anzeigen";
 "Show event dots" = "Punkte unter Tagen mit Ereignis anzeigen";
 "Show event location" = "Veranstaltungsort anzeigen";
-"Show month in icon" = "Menüleistensymbol zeigt Monat";
-/* Label for how many days the event list shows */
-"Show:" = "Anzeigen:";
-/* Accessibility label for text size control */
-"Size" = "Größe";
-/* Small text size */
-"Small" = "Klein";
 /* The space bar's name in a tooltip's keyboard shortcut, e.g. the Today button's */
 "Space" = "Leertaste";
 /* Timer menu item; %@ is a duration, like 12 min */
 "Start: %@" = "Starten: %@";
 "Starts:" = "Von:";
 "Sunday" = "Sonntag";
-/* System theme name */
-"System Theme" = "System-Design";
 /* Alert box message when we fail to launch the Calendar application */
 "The Calendar application could not be found." = "Die Kalender-Anwendung konnte nicht gefunden werden.";
 "There are no modifiable calendars." = "Keine beschreibbaren Kalender.";
@@ -167,17 +106,11 @@ Bitte beenden Sie emacal, es in den Programme-Ordner zu verschieben, und erneut 
 "Timer Duration" = "Timerdauer";
 /* Tooltip for the calendar's button that shows today */
 "Today" = "Heute";
-"Top right of screen" = "Oben rechts auf dem Bildschirm";
 "Tuesday" = "Dienstag";
-/* Tooltip for the pin button while emacal is pinned */
-"Unpin emacal" = "emacal nicht mehr sichtbar halten";
-"Use colored dots" = "Farbige Punkte verwenden";
 "Wednesday" = "Mittwoch";
-"Window position:" = "Fensterposition:";
 "You're deleting an event." = "Sie löschen ein Ereignis.";
 /* Spanning event ends */
 "ends" = "Endet um";
-
 
 "Copy" = "Kopieren";
 

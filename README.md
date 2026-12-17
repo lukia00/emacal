@@ -35,9 +35,7 @@ Pink items come from Org files (`TODO`, `DONE`, priorities, habits); blue and gr
 
 ## Install
 
-There are two ways. Either way, allow Calendar access when emacal first asks.
-
-### Option A: Homebrew
+**Homebrew**
 
 ```sh
 brew tap lukia00/tap
@@ -45,48 +43,27 @@ brew trust lukia00/tap
 brew install --cask emacal
 ```
 
-`brew trust` is needed once: Homebrew only loads casks from third-party taps you have trusted. Homebrew also clears the quarantine flag for you, so the app opens without the Gatekeeper warning.
+**Manual**: download `emacal.zip` from the [latest release](../../releases/latest), unzip it, and move `emacal.app` to `/Applications`. The app is not notarized, so clear the quarantine flag before the first launch:
 
-Update with `brew upgrade --cask emacal`. Uninstall with `brew uninstall --cask emacal` (add `--zap` to also remove settings).
+```sh
+xattr -dr com.apple.quarantine /Applications/emacal.app
+```
 
-### Option B: Download from Releases
+Allow Calendar access when emacal first asks. If you denied it, turn it on in System Settings → Privacy & Security → Calendars.
 
-1. Download `emacal.zip` from the [latest release](../../releases/latest) and unzip it.
-2. Move `emacal.app` to `/Applications`.
-3. The app is not notarized by Apple, so macOS blocks the first launch. Either right-click the app → **Open** → **Open**, or run:
+## Settings
 
-   ```sh
-   xattr -dr com.apple.quarantine /Applications/emacal.app
-   ```
+Click the gear button in the calendar window.
 
-To update, download the new zip and replace the app.
+| Setting | What it does |
+| --- | --- |
+| **General → Menu bar** | Text next to the icon, as a date pattern: `HH:mm` → `19:14` (default), `E d MMM h:mm a` → `Wed 9 Dec 7:14 PM`. Empty shows only the icon. |
+| **General → Text color** | Color of that text. *Auto* (default) follows the menu bar; *Bold* makes it bold. |
+| **Org → Folder** | Folder with your `.org` files (default `~/org`). Subfolders are not read. |
+| **Org → Open in** | What opens when you click a file name: the default app, or Emacs in Terminal or Ghostty. |
+| **Org → Color** | Color of Org entries (default pink). |
 
-## First launch
-
-- **Menu bar**: today's date as a small pixel icon, followed by the time (`HH:mm`).
-- **Click it**: a calendar with colored dots on days that have events, and a list of the next 7 days below.
-- **Calendar events**: everything in the macOS Calendar app (add Google or Exchange accounts there). If you denied Calendar access, turn it on in System Settings → Privacy & Security → Calendars.
-- **Org entries**: shown in pink, read from `~/org`. If your Org files are elsewhere, set **Org → Folder** in Settings.
-
-If Org entries don't appear, open Settings: a red note under **Org → Folder** tells you what's wrong (Emacs not found, folder missing, or no `.org` files in it).
-
-## Setup
-
-Open **Settings** (gear button in the calendar window).
-
-- **General → Menu bar**: what the menu bar shows next to the icon, as a date pattern. The note under the field lists the common letters. Examples:
-  - `HH:mm` → `19:14` (default)
-  - `E d MMM h:mm a` → `Wed 9 Dec 7:14 PM`
-  - `HH:mm (w)yyyy-MM-dd` → `19:14 (50)2026-12-09`
-  - Leave it empty to show only the icon.
-- **General → Text color**: the menu bar clock's color. *Auto* (default) follows the menu bar: white on a dark one, black on a light one. Pick a color or type `#RRGGBB` to fix it. *Bold* makes the text bold.
-- **Org → Folder**: the folder with your `.org` files. Default: `~/org`.
-- **Org → Color**: the color of Org entries in the calendar and lists. *Pink* is the default; pick a color or type `#RRGGBB`.
-- **Org → Open in**: what opens when you click an entry's file name.
-  - *Default app* (default): whichever app opens `.org` files in Finder
-  - *Emacs in Terminal* / *Emacs in Ghostty*: `emacs -nw +LINE file` in a new tab, using the same Emacs that emacal found
-
-By default emacal reads every `.org` file directly in the folder (not subfolders).
+If Org entries don't appear, a red note under **Org → Folder** says why.
 
 ### Advanced: `~/.config/emacal/init.el`
 

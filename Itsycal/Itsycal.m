@@ -9,7 +9,6 @@
 #import "Itsycal.h"
 
 // NSUserDefaults keys
-NSString * const kPinItsycal = @"PinItsycal";
 NSString * const kShowEventDays = @"ShowEventDays";
 NSString * const kShowWeeks = @"ShowWeeks";
 NSString * const kWeekStartDOW = @"WeekStartDOW";
